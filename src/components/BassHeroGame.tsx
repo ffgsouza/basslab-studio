@@ -1,0 +1,851 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Award,
+  Bot,
+  Guitar,
+  Mic,
+  Pause,
+  Play,
+  RotateCcw,
+  Star,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { bassSynth } from '../audio/bassSynth';
+import { AudioInputState, isPitchMatch } from '../audio/pitchDetector';
+import { ACADEMIC_CURRICULUM } from '../curriculum/academicCurriculum';
+import { midiToNoteName, midiToShortName } from '../music/tuning';
+import { BassTuning, PlayableSong, SongNote } from '../music/types';
+
+interface BassHeroGameProps {
+  song: PlayableSong;
+  tuning: BassTuning;
+  audioState: AudioInputState;
+  octaveTolerant: boolean;
+  onSelectSong: (song: PlayableSong) => void;
+  onBackToSimulator: () => void;
+  onGameFinished?: (songKey: string, songTitle: string, score: number, accuracy: number) => void;
+}
+
+interface NoteState {
+  note: SongNote;
+  status: 'pending' | 'hit' | 'missed';
+  hitTimeSec: number;
+}
+
+interface FloatingJudgment {
+  text: string;
+  color: string;
+  createdAt: number;
+}
+
+const LEAD_IN_SEC = 2.0;
+const LOOKAHEAD_SEC = 2.2;
+const PERFECT_WINDOW_SEC = 0.18;
+const GOOD_WINDOW_SEC = 0.32;
+const KEY_MAP_4 = ['1', '2', '3', '4'];
+const KEY_MAP_5 = ['1', '2', '3', '4', '5'];
+const KEY_MAP_6 = ['1', '2', '3', '4', '5', '6'];
+const ALT_KEYS = ['a', 's', 'd', 'f', 'g', 'h'];
+
+export const BassHeroGame: React.FC<BassHeroGameProps> = ({
+  song,
+  tuning,
+  audioState,
+  octaveTolerant,
+  onSelectSong,
+  onBackToSimulator,
+  onGameFinished,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isFinished, setIsFinished] = useState(false);
+  const [speedMultiplier, setSpeedMultiplier] = useState(1.0);
+  const [guideSynthOn, setGuideSynthOn] = useState(true);
+  const [metronomeOn, setMetronomeOn] = useState(true);
+  const [autoDemo, setAutoDemo] = useState(false);
+
+  // HUD state
+  const [score, setScore] = useState(0);
+  const [combo, setCombo] = useState(0);
+  const [maxCombo, setMaxCombo] = useState(0);
+  const [hitsCount, setHitsCount] = useState(0);
+  const [missesCount, setMissesCount] = useState(0);
+  const [judgment, setJudgment] = useState<FloatingJudgment | null>(null);
+  const [pressedLanes, setPressedLanes] = useState<Record<number, number>>({});
+
+  // Mutable simulation refs for 60fps loop
+  const songTimeRef = useRef<number>(-LEAD_IN_SEC);
+  const lastFrameRef = useRef<number>(0);
+  const noteStatesRef = useRef<NoteState[]>([]);
+  const lastMetronomeBeatRef = useRef<number>(-999);
+  const lastSynthIdxRef = useRef<number>(-1);
+  const scoreRef = useRef(0);
+  const comboRef = useRef(0);
+  const maxComboRef = useRef(0);
+  const hitsRef = useRef(0);
+  const missesRef = useRef(0);
+  const lastAudioHitTimeRef = useRef(0);
+  const audioStateRef = useRef(audioState);
+  audioStateRef.current = audioState;
+
+  const effectiveBpm = Math.round(song.bpm * speedMultiplier);
+
+  const keyLabels = useMemo(() => {
+    if (tuning.stringCount === 4) return KEY_MAP_4;
+    if (tuning.stringCount === 5) return KEY_MAP_5;
+    return KEY_MAP_6;
+  }, [tuning.stringCount]);
+
+  const rebuildNotes = useCallback(() => {
+    const secPerBeat = 60 / (song.bpm * speedMultiplier);
+    noteStatesRef.current = song.notes.map((note) => ({
+      note,
+      status: 'pending',
+      hitTimeSec: note.startBeat * secPerBeat,
+    }));
+  }, [song, speedMultiplier]);
+
+  const resetGame = useCallback(
+    (autoStart = false) => {
+      rebuildNotes();
+      songTimeRef.current = -LEAD_IN_SEC;
+      lastFrameRef.current = 0;
+      lastMetronomeBeatRef.current = -999;
+      lastSynthIdxRef.current = -1;
+      scoreRef.current = 0;
+      comboRef.current = 0;
+      maxComboRef.current = 0;
+      hitsRef.current = 0;
+      missesRef.current = 0;
+      setScore(0);
+      setCombo(0);
+      setMaxCombo(0);
+      setHitsCount(0);
+      setMissesCount(0);
+      setJudgment(null);
+      setIsFinished(false);
+      setIsPlaying(autoStart);
+    },
+    [rebuildNotes]
+  );
+
+  useEffect(() => {
+    resetGame(false);
+  }, [song, tuning, resetGame]);
+
+  const registerHit = useCallback((ns: NoteState, deltaSec: number) => {
+    ns.status = 'hit';
+    const isPerfect = Math.abs(deltaSec) <= PERFECT_WINDOW_SEC;
+    comboRef.current += 1;
+    if (comboRef.current > maxComboRef.current) {
+      maxComboRef.current = comboRef.current;
+    }
+    const mult = Math.min(4, 1 + Math.floor(comboRef.current / 8));
+    const pts = (isPerfect ? 100 : 60) * mult;
+    scoreRef.current += pts;
+    hitsRef.current += 1;
+
+    setScore(scoreRef.current);
+    setCombo(comboRef.current);
+    setMaxCombo(maxComboRef.current);
+    setHitsCount(hitsRef.current);
+    setJudgment({
+      text: isPerfect ? `PERFEITO! +${pts}` : `BOM! +${pts}`,
+      color: isPerfect ? '#34d399' : '#fbbf24',
+      createdAt: performance.now(),
+    });
+  }, []);
+
+  const registerMiss = useCallback((ns: NoteState) => {
+    ns.status = 'missed';
+    comboRef.current = 0;
+    missesRef.current += 1;
+    setCombo(0);
+    setMissesCount(missesRef.current);
+    setJudgment({
+      text: 'ERROU',
+      color: '#fb7185',
+      createdAt: performance.now(),
+    });
+  }, []);
+
+  // Triggered when user clicks/taps a string pad or presses key 1..6 / A..H
+  const triggerLaneInput = useCallback(
+    (stringIndex: number) => {
+      setPressedLanes((prev) => ({ ...prev, [stringIndex]: performance.now() }));
+      const nowSec = songTimeRef.current;
+
+      // Find nearest pending note on this string within hit window
+      let candidate: NoteState | null = null;
+      let bestAbsDelta = Infinity;
+      for (const ns of noteStatesRef.current) {
+        if (ns.status !== 'pending' || ns.note.stringIndex !== stringIndex) continue;
+        const absDelta = Math.abs(ns.hitTimeSec - nowSec);
+        if (absDelta <= GOOD_WINDOW_SEC && absDelta < bestAbsDelta) {
+          bestAbsDelta = absDelta;
+          candidate = ns;
+        }
+      }
+
+      if (candidate) {
+        bassSynth.playNote(candidate.note.midi, 0.5, 0.9, candidate.note.technique);
+        if (isPlaying) {
+          registerHit(candidate, candidate.hitTimeSec - nowSec);
+        }
+      } else {
+        // Play open string sound when pressed outside note window
+        const strSpec = tuning.strings[stringIndex];
+        if (strSpec) {
+          bassSynth.playNote(strSpec.midi, 0.35, 0.6, 'normal');
+        }
+      }
+    },
+    [isPlaying, registerHit, tuning]
+  );
+
+  // Keyboard listener (1-6 or A/S/D/F/G/H + Space for play/pause)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) {
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === ' ') {
+        e.preventDefault();
+        if (isFinished) {
+          resetGame(true);
+        } else {
+          setIsPlaying((p) => !p);
+        }
+        return;
+      }
+      const numIdx = keyLabels.indexOf(key);
+      if (numIdx !== -1) {
+        e.preventDefault();
+        triggerLaneInput(numIdx);
+        return;
+      }
+      const altIdx = ALT_KEYS.indexOf(key);
+      if (altIdx !== -1 && altIdx < tuning.stringCount) {
+        e.preventDefault();
+        triggerLaneInput(altIdx);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [keyLabels, tuning.stringCount, triggerLaneInput, isFinished, resetGame]);
+
+  // Main 60fps Canvas Loop + Audio Pitch Matching + Metronome
+  useEffect(() => {
+    let rafId = 0;
+
+    const renderFrame = (nowMs: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      // Advance clock if playing
+      if (isPlaying) {
+        if (lastFrameRef.current === 0) lastFrameRef.current = nowMs;
+        const dt = Math.min(0.05, (nowMs - lastFrameRef.current) / 1000);
+        lastFrameRef.current = nowMs;
+        songTimeRef.current += dt;
+
+        const secPerBeat = 60 / (song.bpm * speedMultiplier);
+        const currentBeat = songTimeRef.current / secPerBeat;
+
+        // Metronome
+        const beatInt = Math.floor(currentBeat);
+        if (metronomeOn && beatInt > lastMetronomeBeatRef.current && songTimeRef.current > -LEAD_IN_SEC + 0.1) {
+          lastMetronomeBeatRef.current = beatInt;
+          const tsNum = song.timeSignature[0] || 4;
+          const mod = ((beatInt % tsNum) + tsNum) % tsNum;
+          bassSynth.playMetronomeClick(mod === 0);
+        }
+
+        // Backing synth + Auto-Demo + Miss detection
+        const states = noteStatesRef.current;
+        for (let i = 0; i < states.length; i++) {
+          const ns = states[i];
+
+          // Guide synth playback at exact note onset
+          if (guideSynthOn && i > lastSynthIdxRef.current && songTimeRef.current >= ns.hitTimeSec) {
+            lastSynthIdxRef.current = i;
+            bassSynth.playNote(
+              ns.note.midi,
+              Math.max(0.14, ns.note.durationBeats * secPerBeat),
+              0.75,
+              ns.note.technique
+            );
+          }
+
+          // Auto-demo mode hits every note cleanly
+          if (autoDemo && ns.status === 'pending' && songTimeRef.current >= ns.hitTimeSec) {
+            setPressedLanes((prev) => ({ ...prev, [ns.note.stringIndex]: nowMs }));
+            registerHit(ns, 0);
+          }
+
+          // Mark missed if passed beyond GOOD_WINDOW_SEC
+          if (ns.status === 'pending' && songTimeRef.current - ns.hitTimeSec > GOOD_WINDOW_SEC) {
+            registerMiss(ns);
+          }
+        }
+
+        // Real bass audio pitch matching
+        const liveAudio = audioStateRef.current;
+        if (!autoDemo && liveAudio.isListening && liveAudio.pitch && nowMs - lastAudioHitTimeRef.current > 120) {
+          for (const ns of states) {
+            if (ns.status !== 'pending') continue;
+            const delta = ns.hitTimeSec - songTimeRef.current;
+            if (Math.abs(delta) <= GOOD_WINDOW_SEC) {
+              if (isPitchMatch(liveAudio.pitch, ns.note.midi, { octaveTolerant })) {
+                lastAudioHitTimeRef.current = nowMs;
+                setPressedLanes((prev) => ({ ...prev, [ns.note.stringIndex]: nowMs }));
+                registerHit(ns, delta);
+                break;
+              }
+            } else if (delta > GOOD_WINDOW_SEC) {
+              break;
+            }
+          }
+        }
+
+        // Check song completion
+        const lastNote = states[states.length - 1];
+        const endSec = lastNote ? lastNote.hitTimeSec + 1.4 : 2;
+        if (songTimeRef.current >= endSec) {
+          setIsPlaying(false);
+          setIsFinished(true);
+          const total = Math.max(1, hitsRef.current + missesRef.current);
+          const acc = Math.round((hitsRef.current / total) * 100);
+          onGameFinished?.(song.id, song.title, scoreRef.current, acc);
+        }
+      } else {
+        lastFrameRef.current = 0;
+      }
+
+      // ================= DRAW HIGHWAY =================
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      // Background gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+      bgGrad.addColorStop(0, '#09090b');
+      bgGrad.addColorStop(1, '#1c1917');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      const nStrings = tuning.stringCount;
+      const topWidth = w * 0.44;
+      const botWidth = w * 0.9;
+      const topY = 26;
+      const hitY = h - 64;
+
+      const projectX = (laneFraction: number, yNorm: number) => {
+        const curWidth = topWidth + (botWidth - topWidth) * yNorm;
+        const left = (w - curWidth) / 2;
+        return left + laneFraction * curWidth;
+      };
+
+      // Draw neck trapezoid
+      ctx.beginPath();
+      ctx.moveTo((w - topWidth) / 2, topY);
+      ctx.lineTo((w + topWidth) / 2, topY);
+      ctx.lineTo((w + botWidth) / 2, h);
+      ctx.lineTo((w - botWidth) / 2, h);
+      ctx.closePath();
+      const neckGrad = ctx.createLinearGradient(0, topY, 0, h);
+      neckGrad.addColorStop(0, '#18120e');
+      neckGrad.addColorStop(1, '#2d1c13');
+      ctx.fillStyle = neckGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#57534e';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Draw scrolling beat grid lines
+      const secPerBeat = 60 / (song.bpm * speedMultiplier);
+      const minBeat = Math.floor(songTimeRef.current / secPerBeat);
+      const maxBeat = Math.ceil((songTimeRef.current + LOOKAHEAD_SEC) / secPerBeat);
+      const tsNum = song.timeSignature[0] || 4;
+
+      for (let b = minBeat; b <= maxBeat; b++) {
+        const tBeat = b * secPerBeat;
+        const timeUntilHit = tBeat - songTimeRef.current;
+        const yNorm = 1 - timeUntilHit / LOOKAHEAD_SEC;
+        if (yNorm < 0 || yNorm > 1.05) continue;
+        const y = topY + (hitY - topY) * yNorm;
+        const isBarLine = ((b % tsNum) + tsNum) % tsNum === 0;
+        ctx.beginPath();
+        ctx.moveTo(projectX(0, yNorm), y);
+        ctx.lineTo(projectX(1, yNorm), y);
+        ctx.strokeStyle = isBarLine ? 'rgba(245, 158, 11, 0.32)' : 'rgba(255, 255, 255, 0.08)';
+        ctx.lineWidth = isBarLine ? 2 : 1;
+        ctx.stroke();
+      }
+
+      // Draw string lanes (index 0 = lowest string on left, nStrings-1 = highest on right)
+      for (let s = 0; s < nStrings; s++) {
+        const frac = (s + 0.5) / nStrings;
+        const strSpec = tuning.strings[s];
+        ctx.beginPath();
+        ctx.moveTo(projectX(frac, 0), topY);
+        ctx.lineTo(projectX(frac, 1.08), h);
+        ctx.strokeStyle = strSpec.color + '88';
+        ctx.lineWidth = Math.max(1.5, strSpec.gaugePx * 0.75);
+        ctx.stroke();
+      }
+
+      // Draw Hit Line
+      const hitYNorm = (hitY - topY) / (h - topY);
+      ctx.beginPath();
+      ctx.moveTo(projectX(0, hitYNorm), hitY);
+      ctx.lineTo(projectX(1, hitYNorm), hitY);
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Draw target receptor circles at hitY
+      for (let s = 0; s < nStrings; s++) {
+        const frac = (s + 0.5) / nStrings;
+        const cx = projectX(frac, hitYNorm);
+        const strSpec = tuning.strings[s];
+        const recentlyPressed = nowMs - (pressedLanes[s] ?? 0) < 160;
+
+        ctx.beginPath();
+        ctx.arc(cx, hitY, recentlyPressed ? 24 : 20, 0, Math.PI * 2);
+        ctx.fillStyle = recentlyPressed ? strSpec.color : 'rgba(12, 10, 9, 0.85)';
+        ctx.fill();
+        ctx.strokeStyle = strSpec.color;
+        ctx.lineWidth = recentlyPressed ? 4 : 2.5;
+        ctx.stroke();
+
+        ctx.fillStyle = recentlyPressed ? '#0c0a09' : '#e7e5e4';
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(strSpec.shortName, cx, hitY);
+      }
+
+      // Draw incoming note gems (back-to-front so closer gems draw on top)
+      const visibleNotes = noteStatesRef.current.filter((ns) => {
+        if (ns.status === 'hit') return false;
+        const dt = ns.hitTimeSec - songTimeRef.current;
+        return dt <= LOOKAHEAD_SEC && dt >= -0.35;
+      });
+
+      visibleNotes.sort((a, b) => b.hitTimeSec - a.hitTimeSec);
+
+      for (const ns of visibleNotes) {
+        const dt = ns.hitTimeSec - songTimeRef.current;
+        const yNorm = 1 - dt / LOOKAHEAD_SEC;
+        if (yNorm < -0.05 || yNorm > 1.12) continue;
+
+        const y = topY + (hitY - topY) * yNorm;
+        const laneFrac = (ns.note.stringIndex + 0.5) / nStrings;
+        const x = projectX(laneFrac, yNorm * hitYNorm);
+        const strSpec = tuning.strings[ns.note.stringIndex] ?? tuning.strings[0];
+        const scale = 0.52 + 0.55 * Math.max(0, yNorm);
+        const radius = 19 * scale;
+
+        // Sustain tail if duration > 0.6 beats
+        if (ns.note.durationBeats > 0.6) {
+          const tailEndSec = ns.hitTimeSec + ns.note.durationBeats * secPerBeat * 0.7;
+          const dtTail = tailEndSec - songTimeRef.current;
+          const yTailNorm = Math.max(0, 1 - dtTail / LOOKAHEAD_SEC);
+          const yTail = topY + (hitY - topY) * yTailNorm;
+          const xTail = projectX(laneFrac, yTailNorm * hitYNorm);
+          if (yTail < y) {
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(xTail, yTail);
+            ctx.strokeStyle = ns.status === 'missed' ? '#7f1d1d' : strSpec.color + 'aa';
+            ctx.lineWidth = Math.max(4, radius * 0.45);
+            ctx.lineCap = 'round';
+            ctx.stroke();
+          }
+        }
+
+        // Gem outer glow
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = ns.status === 'missed' ? '#57534e' : strSpec.color;
+        ctx.fill();
+        ctx.strokeStyle = '#fafaf9';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Fret number inside gem
+        ctx.fillStyle = '#0c0a09';
+        ctx.font = `900 ${Math.round(14 * scale)}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+          ns.note.technique === 'ghost' ? 'X' : String(ns.note.fret),
+          x,
+          y + 0.5
+        );
+
+        // Chord label or note name beside gem when approaching hit line
+        if (ns.note.chordLabel && yNorm > 0.25) {
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = 'bold 12px sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(ns.note.chordLabel, x + radius + 8, y);
+        }
+        if (yNorm > 0.45) {
+          ctx.fillStyle = 'rgba(245,245,244,0.85)';
+          ctx.font = 'bold 10px monospace';
+          ctx.textAlign = 'right';
+          ctx.fillText(midiToShortName(ns.note.midi), x - radius - 6, y);
+        }
+      }
+
+      // Countdown banner before beat 0
+      if (isPlaying && songTimeRef.current < 0) {
+        const secsLeft = Math.ceil(Math.abs(songTimeRef.current));
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.92)';
+        ctx.font = '900 44px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(secsLeft), w / 2, h * 0.42);
+      }
+
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    rafId = requestAnimationFrame(renderFrame);
+    return () => cancelAnimationFrame(rafId);
+  }, [
+    isPlaying,
+    song,
+    tuning,
+    speedMultiplier,
+    metronomeOn,
+    guideSynthOn,
+    autoDemo,
+    octaveTolerant,
+    pressedLanes,
+    registerHit,
+    registerMiss,
+    onGameFinished,
+  ]);
+
+  const totalAttempts = hitsCount + missesCount;
+  const accuracy = totalAttempts > 0 ? Math.round((hitsCount / totalAttempts) * 100) : 100;
+  const multiplier = Math.min(4, 1 + Math.floor(combo / 8));
+  const stars = accuracy >= 90 ? 3 : accuracy >= 75 ? 2 : 1;
+
+  return (
+    <div className="space-y-4">
+      {/* Top Game Controls Bar */}
+      <div className="rounded-2xl border border-stone-800 bg-stone-900/75 p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+              Bass Hero Minigame
+            </span>
+            <h2 className="text-lg font-bold text-stone-100">{song.title}</h2>
+          </div>
+
+          <select
+            aria-label="Escolher música ou lição para o minigame"
+            value={song.source === 'lesson' ? song.id : 'custom'}
+            onChange={(e) => {
+              const found = ACADEMIC_CURRICULUM.find((l) => l.id === e.target.value);
+              if (found) onSelectSong(found.song);
+            }}
+            className="rounded-lg border border-stone-700 bg-stone-950 px-2.5 py-1.5 text-xs text-stone-200 outline-none focus:border-amber-500"
+          >
+            {song.source !== 'lesson' && (
+              <option value="custom">Música Atual ({song.title})</option>
+            )}
+            {ACADEMIC_CURRICULUM.map((l) => (
+              <option key={l.id} value={l.id}>
+                Lição {l.number}: {l.title}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (isFinished) {
+                resetGame(true);
+              } else {
+                setIsPlaying((p) => !p);
+              }
+            }}
+            className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-stone-950 hover:bg-emerald-400 cursor-pointer"
+          >
+            {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            {isPlaying ? 'Pausar' : isFinished ? 'Jogar Novamente' : 'Iniciar'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => resetGame(false)}
+            className="flex items-center gap-1 rounded-xl border border-stone-700 bg-stone-950 px-3 py-2 text-xs text-stone-200 hover:bg-stone-800 cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reiniciar
+          </button>
+
+          <label className="flex items-center gap-2 rounded-xl border border-stone-700 bg-stone-950 px-3 py-1.5 text-xs">
+            <span className="text-stone-400">Velocidade</span>
+            <select
+              value={speedMultiplier}
+              onChange={(e) => setSpeedMultiplier(Number(e.target.value))}
+              className="bg-transparent font-mono font-bold text-amber-300 outline-none"
+            >
+              <option value={0.6}>60% ({Math.round(song.bpm * 0.6)} BPM)</option>
+              <option value={0.75}>75% ({Math.round(song.bpm * 0.75)} BPM)</option>
+              <option value={0.9}>90% ({Math.round(song.bpm * 0.9)} BPM)</option>
+              <option value={1.0}>100% ({effectiveBpm} BPM)</option>
+              <option value={1.15}>115% ({Math.round(song.bpm * 1.15)} BPM)</option>
+            </select>
+          </label>
+
+          <button
+            type="button"
+            onClick={() => setGuideSynthOn((g) => !g)}
+            className={`flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer ${
+              guideSynthOn
+                ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                : 'border-stone-700 bg-stone-950 text-stone-400'
+            }`}
+          >
+            {guideSynthOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+            Som Guia
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMetronomeOn((m) => !m)}
+            className={`rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer ${
+              metronomeOn
+                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                : 'border-stone-700 bg-stone-950 text-stone-400'
+            }`}
+          >
+            Metrônomo
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAutoDemo((d) => !d)}
+            className={`flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer ${
+              autoDemo
+                ? 'border-violet-500/40 bg-violet-500/15 text-violet-300'
+                : 'border-stone-700 bg-stone-950 text-stone-400'
+            }`}
+          >
+            <Bot className="h-3.5 w-3.5" />
+            Demo Auto
+          </button>
+
+          <button
+            type="button"
+            onClick={onBackToSimulator}
+            className="flex items-center gap-1 rounded-xl border border-stone-700 bg-stone-800 px-3 py-2 text-xs font-medium text-stone-200 hover:bg-stone-700 cursor-pointer"
+          >
+            <Guitar className="h-3.5 w-3.5 text-amber-400" />
+            Ver no Braço
+          </button>
+        </div>
+      </div>
+
+      {/* Main Game Arena */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* Highway Canvas */}
+        <div className="lg:col-span-9 relative rounded-2xl border border-stone-800 bg-stone-950 overflow-hidden shadow-2xl">
+          {/* Top HUD Overlay */}
+          <div className="pointer-events-none absolute top-3 left-3 right-3 z-20 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="rounded-xl bg-stone-950/85 border border-stone-800 px-3 py-1.5 backdrop-blur-sm">
+                <span className="block text-[10px] uppercase text-stone-400">Pontuação</span>
+                <span className="font-mono text-lg font-black text-amber-400">{score}</span>
+              </div>
+              <div className="rounded-xl bg-stone-950/85 border border-stone-800 px-3 py-1.5 backdrop-blur-sm">
+                <span className="block text-[10px] uppercase text-stone-400">Combo</span>
+                <span className="font-mono text-lg font-black text-emerald-400">
+                  {combo}x <span className="text-xs text-stone-400">({multiplier}x pts)</span>
+                </span>
+              </div>
+              <div className="rounded-xl bg-stone-950/85 border border-stone-800 px-3 py-1.5 backdrop-blur-sm">
+                <span className="block text-[10px] uppercase text-stone-400">Precisão</span>
+                <span className="font-mono text-lg font-black text-sky-400">{accuracy}%</span>
+              </div>
+            </div>
+
+            {/* Live Mic Pitch Badge */}
+            <div className="rounded-xl bg-stone-950/85 border border-stone-800 px-3 py-1.5 backdrop-blur-sm text-right">
+              <span className="flex items-center justify-end gap-1 text-[10px] uppercase text-stone-400">
+                <Mic className="h-3 w-3 text-emerald-400" />
+                {audioState.isListening ? 'Baixo Real Ativo' : 'Teclado / Touch'}
+              </span>
+              <span className="font-mono text-sm font-bold text-stone-100">
+                {audioState.pitch
+                  ? `${audioState.pitch.noteName} (${audioState.pitch.frequency.toFixed(0)}Hz)`
+                  : '---'}
+              </span>
+            </div>
+          </div>
+
+          {/* Judgment Popup */}
+          {judgment && performance.now() - judgment.createdAt < 750 && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-28 z-20 flex justify-center">
+              <span
+                className="rounded-full bg-stone-950/85 px-4 py-1 font-mono text-base font-black tracking-wider shadow-lg border border-stone-700"
+                style={{ color: judgment.color }}
+              >
+                {judgment.text}
+              </span>
+            </div>
+          )}
+
+          <canvas
+            ref={canvasRef}
+            width={900}
+            height={470}
+            className="w-full h-[380px] sm:h-[450px] block"
+          />
+
+          {/* Interactive Touch / Click String Pads below highway */}
+          <div className="grid border-t border-stone-800 bg-stone-900/95 p-2 gap-2"
+            style={{ gridTemplateColumns: `repeat(${tuning.stringCount}, minmax(0, 1fr))` }}
+          >
+            {tuning.strings.map((str, idx) => (
+              <button
+                key={str.index}
+                type="button"
+                onPointerDown={() => triggerLaneInput(idx)}
+                className="flex items-center justify-center gap-2 rounded-xl border border-stone-700 bg-stone-950 py-3 font-mono text-sm font-bold text-stone-100 active:scale-95 transition-transform cursor-pointer hover:bg-stone-800"
+                style={{ borderBottom: `4px solid ${str.color}` }}
+              >
+                <span style={{ color: str.color }}>{str.name}</span>
+                <span className="rounded bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-400">
+                  Tecla {keyLabels[idx]}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {/* End-of-Song Summary Modal */}
+          {isFinished && (
+            <div className="absolute inset-0 z-30 flex items-center justify-center bg-stone-950/85 backdrop-blur-sm p-4">
+              <div className="w-full max-w-md rounded-2xl border border-amber-500/40 bg-stone-900 p-6 text-center shadow-2xl">
+                <Award className="mx-auto h-12 w-12 text-amber-400 mb-2" />
+                <h3 className="text-xl font-black text-stone-100">Música Concluída!</h3>
+                <p className="text-xs text-stone-400 mt-1">{song.title}</p>
+
+                <div className="my-4 flex justify-center gap-2">
+                  {[1, 2, 3].map((s) => (
+                    <Star
+                      key={s}
+                      className={`h-8 w-8 ${
+                        s <= stars ? 'fill-amber-400 text-amber-400' : 'text-stone-700'
+                      }`}
+                    />
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 rounded-xl bg-stone-950 p-3 text-xs font-mono mb-5">
+                  <div>
+                    <span className="block text-stone-500">Pontos</span>
+                    <span className="text-base font-bold text-amber-400">{score}</span>
+                  </div>
+                  <div>
+                    <span className="block text-stone-500">Precisão</span>
+                    <span className="text-base font-bold text-emerald-400">{accuracy}%</span>
+                  </div>
+                  <div>
+                    <span className="block text-stone-500">Max Combo</span>
+                    <span className="text-base font-bold text-sky-400">{maxCombo}x</span>
+                  </div>
+                </div>
+
+                <div className="flex gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => resetGame(true)}
+                    className="flex-1 rounded-xl bg-amber-500 py-2.5 text-xs font-bold text-stone-950 hover:bg-amber-400 cursor-pointer"
+                  >
+                    Tocar Novamente
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onBackToSimulator}
+                    className="flex-1 rounded-xl border border-stone-700 bg-stone-800 py-2.5 text-xs font-bold text-stone-100 hover:bg-stone-700 cursor-pointer"
+                  >
+                    Voltar ao Simulador
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right Side Guide Panel */}
+        <div className="lg:col-span-3 rounded-2xl border border-stone-800 bg-stone-900/60 p-4 flex flex-col justify-between gap-4">
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                Como Jogar
+              </h3>
+              <ul className="mt-2 space-y-2 text-xs text-stone-300 leading-relaxed">
+                <li>
+                  <strong className="text-stone-100">1. Contrabaixo Real:</strong> Clique em{' '}
+                  <em>Ativar Mic / P10</em> no topo. Quando a bolinha cruzar a linha dourada, toque a casa
+                  indicada no seu baixo!
+                </li>
+                <li>
+                  <strong className="text-stone-100">2. Sem o baixo por perto?</strong> Use as teclas{' '}
+                  <code className="rounded bg-stone-800 px-1 font-mono text-amber-300">
+                    {keyLabels.join(' ')}
+                  </code>{' '}
+                  (ou <code className="rounded bg-stone-800 px-1 font-mono">A S D F</code>) ou toque nos
+                  botões coloridos abaixo da pista!
+                </li>
+                <li>
+                  <strong className="text-stone-100">3. Escute e aprenda:</strong> Use{' '}
+                  <em>Demo Auto</em> + velocidade 75% para memorizar o groove antes de tocar.
+                </li>
+              </ul>
+            </div>
+
+            <div className="rounded-xl border border-stone-800 bg-stone-950 p-3">
+              <span className="text-[11px] font-bold uppercase text-stone-400 block mb-2">
+                Próximas Notas
+              </span>
+              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                {song.notes.slice(0, 10).map((n, i) => (
+                  <div
+                    key={n.id}
+                    className="flex items-center justify-between text-xs font-mono border-b border-stone-900 pb-1"
+                  >
+                    <span className="text-stone-500">#{i + 1}</span>
+                    <span className="font-bold text-stone-200">{midiToNoteName(n.midi)}</span>
+                    <span className="text-amber-300">
+                      {tuning.strings[n.stringIndex]?.shortName} : Casa {n.fret}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-stone-950 border border-stone-800 p-3 text-[11px] text-stone-400">
+            Atalho: pressione <kbd className="rounded bg-stone-800 px-1.5 py-0.5 text-stone-200">Espaço</kbd> para
+            pausar ou iniciar.
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

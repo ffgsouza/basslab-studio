@@ -1,0 +1,423 @@
+import { freqToMidi, midiToNoteName } from '../music/tuning';
+
+export interface PitchResult {
+  frequency: number;
+  midi: number;
+  exactMidi: number;
+  cents: number;
+  noteName: string;
+  clarity: number;
+  rms: number;
+}
+
+export interface YinOptions {
+  minFreq?: number;
+  maxFreq?: number;
+  threshold?: number;
+  rmsGate?: number;
+}
+
+/**
+ * Pure YIN pitch detector tuned for electric bass frequencies (B0 30.87 Hz up to G4 ~392 Hz).
+ * Includes sub-harmonic verification to prevent octave-doubling errors on E1 (41.2 Hz) & B0 (30.87 Hz)
+ * when played through laptop/tablet speakers or pickup harmonics.
+ */
+export function detectPitchYIN(
+  buffer: Float32Array,
+  sampleRate: number,
+  options: YinOptions = {}
+): PitchResult | null {
+  const {
+    minFreq = 28,
+    maxFreq = 450,
+    threshold = 0.2,
+    rmsGate = 0.012,
+  } = options;
+
+  // 1. RMS Energy Gate
+  let sumSq = 0;
+  for (let i = 0; i < buffer.length; i++) {
+    sumSq += buffer[i] * buffer[i];
+  }
+  const rms = Math.sqrt(sumSq / buffer.length);
+  if (rms < rmsGate) {
+    return null;
+  }
+
+  const maxTau = Math.min(Math.floor(sampleRate / minFreq), Math.floor(buffer.length / 2) - 2);
+  const minTau = Math.max(2, Math.floor(sampleRate / maxFreq));
+
+  if (maxTau <= minTau + 2) {
+    return null;
+  }
+
+  const yinLen = maxTau + 2;
+  const yinBuffer = new Float32Array(yinLen);
+
+  // 2. Difference Function
+  for (let tau = 1; tau < yinLen; tau++) {
+    let diff = 0;
+    const limit = buffer.length - tau;
+    for (let i = 0; i < limit; i++) {
+      const delta = buffer[i] - buffer[i + tau];
+      diff += delta * delta;
+    }
+    yinBuffer[tau] = diff;
+  }
+
+  // 3. Cumulative Mean Normalized Difference Function (CMNDF)
+  yinBuffer[0] = 1;
+  let runningSum = 0;
+  for (let tau = 1; tau < yinLen; tau++) {
+    runningSum += yinBuffer[tau];
+    yinBuffer[tau] = runningSum > 0 ? (yinBuffer[tau] * tau) / runningSum : 1;
+  }
+
+  // 4. Absolute Threshold Search
+  let tauEstimate = -1;
+  for (let tau = minTau; tau < maxTau; tau++) {
+    if (yinBuffer[tau] < threshold) {
+      while (tau + 1 < maxTau && yinBuffer[tau + 1] < yinBuffer[tau]) {
+        tau++;
+      }
+      tauEstimate = tau;
+      break;
+    }
+  }
+
+  // Fallback to global minimum if threshold wasn't crossed cleanly
+  if (tauEstimate === -1) {
+    let bestTau = minTau;
+    let bestVal = yinBuffer[minTau];
+    for (let tau = minTau + 1; tau < maxTau; tau++) {
+      if (yinBuffer[tau] < bestVal) {
+        bestVal = yinBuffer[tau];
+        bestTau = tau;
+      }
+    }
+    if (bestVal > 0.38) {
+      return null;
+    }
+    tauEstimate = bestTau;
+  }
+
+  // 5. Sub-harmonic verification for bass fundamentals (prevents 82.4 Hz locking instead of 41.2 Hz)
+  // Only prefer 2*tau when tauEstimate is imperfect (> 0.02) and 2*tau is substantially deeper,
+  // avoiding false octave-down jumps on clean single-frequency tones where d(2T) == d(T) == 0.
+  const doubleTau = tauEstimate * 2;
+  if (yinBuffer[tauEstimate] > 0.02 && doubleTau + 3 < maxTau) {
+    let localMinTau = doubleTau;
+    let localMinVal = yinBuffer[doubleTau];
+    const searchWindow = Math.max(2, Math.round(tauEstimate * 0.05));
+    const start = Math.max(minTau, doubleTau - searchWindow);
+    const end = Math.min(maxTau - 1, doubleTau + searchWindow);
+    for (let t = start; t <= end; t++) {
+      if (yinBuffer[t] < localMinVal) {
+        localMinVal = yinBuffer[t];
+        localMinTau = t;
+      }
+    }
+    if (localMinVal < yinBuffer[tauEstimate] * 0.65 && localMinVal < 0.15) {
+      tauEstimate = localMinTau;
+    }
+  }
+
+  // 6. Parabolic Interpolation for sub-sample frequency precision
+  let betterTau = tauEstimate;
+  if (tauEstimate > 1 && tauEstimate + 1 < yinLen) {
+    const s0 = yinBuffer[tauEstimate - 1];
+    const s1 = yinBuffer[tauEstimate];
+    const s2 = yinBuffer[tauEstimate + 1];
+    const denom = 2 * (2 * s1 - s2 - s0);
+    if (Math.abs(denom) > 1e-6) {
+      betterTau = tauEstimate + (s2 - s0) / denom;
+    }
+  }
+
+  const frequency = sampleRate / betterTau;
+  if (frequency < minFreq || frequency > maxFreq || !Number.isFinite(frequency)) {
+    return null;
+  }
+
+  const exactMidi = freqToMidi(frequency);
+  const midi = Math.round(exactMidi);
+  const cents = Math.round((exactMidi - midi) * 100);
+  const clarity = Math.max(0, Math.min(1, 1 - yinBuffer[tauEstimate]));
+
+  return {
+    frequency,
+    midi,
+    exactMidi,
+    cents,
+    noteName: midiToNoteName(midi),
+    clarity,
+    rms,
+  };
+}
+
+export interface PitchMatchOptions {
+  octaveTolerant: boolean;
+  centsTolerance?: number;
+}
+
+/**
+ * Checks whether a detected pitch matches the expected bass MIDI note.
+ * When `octaveTolerant` is enabled (useful for laptop/tablet microphones picking up
+ * 2nd harmonics on low E1/B0 strings), also accepts the matching pitch class ±1 octave for notes <= E2.
+ */
+export function isPitchMatch(
+  detected: PitchResult | null,
+  targetMidi: number,
+  options: PitchMatchOptions = { octaveTolerant: true }
+): boolean {
+  if (!detected) return false;
+  const tolSemitones = (options.centsTolerance ?? 48) / 100;
+
+  if (Math.abs(detected.exactMidi - targetMidi) <= tolSemitones) {
+    return true;
+  }
+
+  if (options.octaveTolerant && targetMidi <= 40) {
+    const diffPlusOct = Math.abs(detected.exactMidi - (targetMidi + 12));
+    const diffMinusOct = Math.abs(detected.exactMidi - (targetMidi - 12));
+    if (diffPlusOct <= tolSemitones || diffMinusOct <= tolSemitones) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export interface AudioInputState {
+  isListening: boolean;
+  pitch: PitchResult | null;
+  rms: number;
+  devices: MediaDeviceInfo[];
+  selectedDeviceId: string;
+  gain: number;
+  rmsGate: number;
+  error: string | null;
+}
+
+type AudioListener = (state: AudioInputState) => void;
+
+export class AudioInputManager {
+  private ctx: AudioContext | null = null;
+  private stream: MediaStream | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
+  private gainNode: GainNode | null = null;
+  private highpass: BiquadFilterNode | null = null;
+  private lowpass: BiquadFilterNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private buffer: Float32Array | null = null;
+  private rafId: number | null = null;
+  private midiHistory: PitchResult[] = [];
+  private listeners = new Set<AudioListener>();
+
+  private state: AudioInputState = {
+    isListening: false,
+    pitch: null,
+    rms: 0,
+    devices: [],
+    selectedDeviceId: '',
+    gain: 1.6,
+    rmsGate: 0.012,
+    error: null,
+  };
+
+  public subscribe(listener: AudioListener): () => void {
+    this.listeners.add(listener);
+    listener(this.state);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emit(): void {
+    for (const listener of this.listeners) {
+      listener({ ...this.state });
+    }
+  }
+
+  public getState(): AudioInputState {
+    return { ...this.state };
+  }
+
+  public async refreshDevices(): Promise<MediaDeviceInfo[]> {
+    if (!navigator.mediaDevices?.enumerateDevices) return [];
+    try {
+      const all = await navigator.mediaDevices.enumerateDevices();
+      const inputs = all.filter((d) => d.kind === 'audioinput');
+      this.state.devices = inputs;
+      if (!this.state.selectedDeviceId && inputs[0]) {
+        this.state.selectedDeviceId = inputs[0].deviceId;
+      }
+      this.emit();
+      return inputs;
+    } catch {
+      return [];
+    }
+  }
+
+  public setGain(gain: number): void {
+    this.state.gain = Math.max(0.4, Math.min(5.0, gain));
+    if (this.gainNode && this.ctx) {
+      this.gainNode.gain.setTargetAtTime(this.state.gain, this.ctx.currentTime, 0.02);
+    }
+    this.emit();
+  }
+
+  public setRmsGate(gate: number): void {
+    this.state.rmsGate = Math.max(0.002, Math.min(0.08, gate));
+    this.emit();
+  }
+
+  public async setDevice(deviceId: string): Promise<void> {
+    this.state.selectedDeviceId = deviceId;
+    this.emit();
+    if (this.state.isListening) {
+      await this.start(deviceId);
+    }
+  }
+
+  public async start(deviceId?: string): Promise<void> {
+    this.stop(false);
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.state.error = 'Navegador sem suporte a captura de áudio (getUserMedia).';
+      this.emit();
+      return;
+    }
+
+    try {
+      const targetDevice = deviceId ?? this.state.selectedDeviceId;
+      const audioConstraints: MediaTrackConstraints = {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        ...(targetDevice ? { deviceId: { exact: targetDevice } } : {}),
+      };
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+      this.stream = stream;
+
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      this.ctx = ctx;
+
+      this.source = ctx.createMediaStreamSource(stream);
+      this.gainNode = ctx.createGain();
+      this.gainNode.gain.setValueAtTime(this.state.gain, ctx.currentTime);
+
+      this.highpass = ctx.createBiquadFilter();
+      this.highpass.type = 'highpass';
+      this.highpass.frequency.setValueAtTime(24, ctx.currentTime);
+
+      this.lowpass = ctx.createBiquadFilter();
+      this.lowpass.type = 'lowpass';
+      this.lowpass.frequency.setValueAtTime(380, ctx.currentTime);
+
+      this.analyser = ctx.createAnalyser();
+      this.analyser.fftSize = 8192;
+      this.buffer = new Float32Array(this.analyser.fftSize);
+
+      this.source.connect(this.gainNode);
+      this.gainNode.connect(this.highpass);
+      this.highpass.connect(this.lowpass);
+      this.lowpass.connect(this.analyser);
+
+      this.state.isListening = true;
+      this.state.error = null;
+      await this.refreshDevices();
+
+      const activeTrack = stream.getAudioTracks()[0];
+      const settingsId = activeTrack?.getSettings()?.deviceId;
+      if (settingsId) {
+        this.state.selectedDeviceId = settingsId;
+      }
+
+      this.emit();
+      this.loop();
+    } catch (err) {
+      this.state.isListening = false;
+      this.state.error =
+        err instanceof Error
+          ? `Erro ao acessar microfone/interface: ${err.message}`
+          : 'Permissão de áudio negada ou dispositivo indisponível.';
+      this.emit();
+    }
+  }
+
+  public stop(emitChange = true): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.source?.disconnect();
+    this.gainNode?.disconnect();
+    this.highpass?.disconnect();
+    this.lowpass?.disconnect();
+    this.analyser?.disconnect();
+    this.stream?.getTracks().forEach((t) => t.stop());
+    if (this.ctx && this.ctx.state !== 'closed') {
+      void this.ctx.close();
+    }
+    this.ctx = null;
+    this.stream = null;
+    this.source = null;
+    this.gainNode = null;
+    this.highpass = null;
+    this.lowpass = null;
+    this.analyser = null;
+    this.buffer = null;
+    this.midiHistory = [];
+
+    this.state.isListening = false;
+    this.state.pitch = null;
+    this.state.rms = 0;
+    if (emitChange) this.emit();
+  }
+
+  private loop = (): void => {
+    if (!this.state.isListening || !this.analyser || !this.buffer || !this.ctx) return;
+
+    this.analyser.getFloatTimeDomainData(this.buffer as Float32Array<ArrayBuffer>);
+
+    // Compute raw RMS for VU meter even if pitch isn't locked
+    let sumSq = 0;
+    for (let i = 0; i < this.buffer.length; i++) {
+      sumSq += this.buffer[i] * this.buffer[i];
+    }
+    const rms = Math.sqrt(sumSq / this.buffer.length);
+    this.state.rms = rms;
+
+    const rawPitch = detectPitchYIN(this.buffer, this.ctx.sampleRate, {
+      minFreq: 28,
+      maxFreq: 450,
+      threshold: 0.21,
+      rmsGate: this.state.rmsGate,
+    });
+
+    if (rawPitch) {
+      this.midiHistory.push(rawPitch);
+      if (this.midiHistory.length > 3) {
+        this.midiHistory.shift();
+      }
+      // Median smoothing across last 3 detected frames to eliminate pluck transient jumps
+      const sorted = [...this.midiHistory].sort((a, b) => a.exactMidi - b.exactMidi);
+      this.state.pitch = sorted[Math.floor(sorted.length / 2)];
+    } else {
+      if (this.midiHistory.length > 0) this.midiHistory.shift();
+      this.state.pitch = null;
+    }
+
+    this.emit();
+    this.rafId = requestAnimationFrame(this.loop);
+  };
+}
+
+export const audioInputManager = new AudioInputManager();

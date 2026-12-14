@@ -1,0 +1,685 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Compass,
+  FlipVertical,
+  Gamepad2,
+  Music2,
+  Pause,
+  Play,
+  RotateCcw,
+  SkipBack,
+  Volume2,
+  XCircle,
+} from 'lucide-react';
+import { bassSynth } from '../audio/bassSynth';
+import { AudioInputState, isPitchMatch } from '../audio/pitchDetector';
+import { getScaleById, mapScaleToFretboard, SCALES_AND_ARPEGGIOS } from '../music/scales';
+import { midiToNoteName, midiToPtNoteName, PITCH_CLASS_LABELS } from '../music/tuning';
+import { BassTuning, PlayableSong } from '../music/types';
+import { Fretboard } from './Fretboard';
+
+type PracticeMode = 'guided' | 'playalong' | 'free';
+
+interface SimulatorViewProps {
+  song: PlayableSong;
+  tuning: BassTuning;
+  orientation: 'tab' | 'pov';
+  onToggleOrientation: () => void;
+  showNoteNames: boolean;
+  onToggleShowNoteNames: () => void;
+  audioState: AudioInputState;
+  octaveTolerant: boolean;
+  activeLessonMeta?: {
+    title: string;
+    objective: string;
+    scaleOverlay?: { rootPc: number; scaleId: string };
+  } | null;
+  onLaunchMinigame: () => void;
+  onOpenImporter: () => void;
+  onPracticeCompleted?: (accuracy: number, score: number) => void;
+}
+
+export const SimulatorView: React.FC<SimulatorViewProps> = ({
+  song,
+  tuning,
+  orientation,
+  onToggleOrientation,
+  showNoteNames,
+  onToggleShowNoteNames,
+  audioState,
+  octaveTolerant,
+  activeLessonMeta,
+  onLaunchMinigame,
+  onOpenImporter,
+  onPracticeCompleted,
+}) => {
+  const [mode, setMode] = useState<PracticeMode>('guided');
+  const [maxFret, setMaxFret] = useState<15 | 20>(15);
+
+  // Scale explorer state
+  const [scaleEnabled, setScaleEnabled] = useState<boolean>(Boolean(activeLessonMeta?.scaleOverlay));
+  const [scaleRootPc, setScaleRootPc] = useState<number>(activeLessonMeta?.scaleOverlay?.rootPc ?? 0);
+  const [scaleId, setScaleId] = useState<string>(activeLessonMeta?.scaleOverlay?.scaleId ?? 'major');
+
+  // Practice runner state
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [bpm, setBpm] = useState(song.bpm);
+  const [metronomeOn, setMetronomeOn] = useState(true);
+  const [playBackingNote, setPlayBackingNote] = useState(true);
+
+  // Validation stats
+  const [validationStatus, setValidationStatus] = useState<'idle' | 'correct' | 'wrong'>('idle');
+  const [feedbackMsg, setFeedbackMsg] = useState<string>('Toque a nota destacada no seu baixo ou clique no braço.');
+  const [hits, setHits] = useState(0);
+  const [mistakes, setMistakes] = useState(0);
+  const [finished, setFinished] = useState(false);
+
+  const lastAcceptedAtRef = useRef(0);
+  const lastWrongMidiRef = useRef<number | null>(null);
+  const lastWrongAtRef = useRef(0);
+  const ribbonRef = useRef<HTMLDivElement | null>(null);
+
+  // Sync song changes
+  useEffect(() => {
+    setCurrentIndex(0);
+    setIsPlaying(false);
+    setBpm(song.bpm);
+    setHits(0);
+    setMistakes(0);
+    setFinished(false);
+    setValidationStatus('idle');
+    setFeedbackMsg('Toque a nota destacada no seu baixo ou clique no braço.');
+  }, [song]);
+
+  // Sync lesson scale overlay when switching lessons
+  useEffect(() => {
+    if (activeLessonMeta?.scaleOverlay) {
+      setScaleEnabled(true);
+      setScaleRootPc(activeLessonMeta.scaleOverlay.rootPc);
+      setScaleId(activeLessonMeta.scaleOverlay.scaleId);
+    }
+  }, [activeLessonMeta]);
+
+  const activeScaleDef = useMemo(() => getScaleById(scaleId), [scaleId]);
+
+  const scaleNotes = useMemo(() => {
+    if (!scaleEnabled || !activeScaleDef) return [];
+    return mapScaleToFretboard(scaleRootPc, activeScaleDef, tuning, maxFret);
+  }, [scaleEnabled, activeScaleDef, scaleRootPc, tuning, maxFret]);
+
+  const currentNote = mode !== 'free' ? song.notes[currentIndex] ?? null : null;
+  const nextNote = mode !== 'free' ? song.notes[currentIndex + 1] ?? null : null;
+
+  const advanceNote = useCallback(
+    (wasCorrect: boolean) => {
+      if (wasCorrect) {
+        setHits((h) => h + 1);
+      }
+      setCurrentIndex((prev) => {
+        const next = prev + 1;
+        if (next >= song.notes.length) {
+          setFinished(true);
+          setIsPlaying(false);
+          const totalAttempts = hits + (wasCorrect ? 1 : 0) + mistakes;
+          const acc = totalAttempts > 0 ? Math.round(((hits + (wasCorrect ? 1 : 0)) / totalAttempts) * 100) : 100;
+          onPracticeCompleted?.(acc, (hits + 1) * 100);
+          return prev;
+        }
+        return next;
+      });
+    },
+    [song.notes.length, hits, mistakes, onPracticeCompleted]
+  );
+
+  // Auto-scroll note ribbon
+  useEffect(() => {
+    const container = ribbonRef.current;
+    if (!container) return;
+    const activeEl = container.querySelector(`[data-note-idx="${currentIndex}"]`) as HTMLElement | null;
+    if (activeEl) {
+      activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [currentIndex]);
+
+  // Guided mode: listen to real bass audio pitch
+  useEffect(() => {
+    if (mode !== 'guided' || finished || !currentNote || !audioState.isListening) return;
+    const pitch = audioState.pitch;
+    if (!pitch) return;
+
+    const now = performance.now();
+    // Cooldown between accepted notes so a sustained ring doesn't trigger multiple notes immediately
+    if (now - lastAcceptedAtRef.current < 340) return;
+
+    if (isPitchMatch(pitch, currentNote.midi, { octaveTolerant })) {
+      lastAcceptedAtRef.current = now;
+      lastWrongMidiRef.current = null;
+      setValidationStatus('correct');
+      setFeedbackMsg(`Certo! ${midiToNoteName(currentNote.midi)} reconhecida (${pitch.frequency.toFixed(1)} Hz)`);
+      const timer = setTimeout(() => {
+        setValidationStatus('idle');
+        advanceNote(true);
+      }, 170);
+      return () => clearTimeout(timer);
+    } else if (pitch.clarity > 0.72) {
+      if (lastWrongMidiRef.current !== pitch.midi || now - lastWrongAtRef.current > 900) {
+        lastWrongMidiRef.current = pitch.midi;
+        lastWrongAtRef.current = now;
+        setMistakes((m) => m + 1);
+      }
+      setValidationStatus('wrong');
+      setFeedbackMsg(
+        `Nota errada: você tocou ${pitch.noteName} (${pitch.frequency.toFixed(0)} Hz), esperado ${midiToNoteName(currentNote.midi)} (Corda ${tuning.strings[currentNote.stringIndex]?.shortName} • Casa ${currentNote.fret})`
+      );
+    }
+  }, [audioState.pitch, audioState.isListening, mode, finished, currentNote, octaveTolerant, advanceNote, tuning]);
+
+  // Play-along real-time scheduler
+  useEffect(() => {
+    if (mode !== 'playalong' || !isPlaying || song.notes.length === 0) return;
+
+    const totalBeats = Math.max(
+      4,
+      song.notes[song.notes.length - 1].startBeat + song.notes[song.notes.length - 1].durationBeats + 1
+    );
+    const startWallMs = performance.now();
+    const initialBeat = song.notes[currentIndex]?.startBeat ?? 0;
+    let lastTriggeredIdx = currentIndex - 1;
+    let lastMetronomeBeat = Math.floor(initialBeat) - 1;
+    let raf = 0;
+
+    const tick = () => {
+      const elapsedSec = (performance.now() - startWallMs) / 1000;
+      const currentBeat = initialBeat + elapsedSec * (bpm / 60);
+
+      // Metronome click on integer beats
+      const intBeat = Math.floor(currentBeat);
+      if (metronomeOn && intBeat > lastMetronomeBeat) {
+        lastMetronomeBeat = intBeat;
+        const beatInBar = intBeat % (song.timeSignature[0] || 4);
+        bassSynth.playMetronomeClick(beatInBar === 0);
+      }
+
+      // Advance notes
+      for (let i = lastTriggeredIdx + 1; i < song.notes.length; i++) {
+        const n = song.notes[i];
+        if (n.startBeat <= currentBeat) {
+          lastTriggeredIdx = i;
+          setCurrentIndex(i);
+          if (playBackingNote) {
+            const durSec = Math.max(0.12, n.durationBeats * (60 / bpm));
+            bassSynth.playNote(n.midi, durSec, 0.78, n.technique ?? 'normal');
+          }
+          // Live mic check at beat moment
+          if (audioState.isListening && audioState.pitch) {
+            if (isPitchMatch(audioState.pitch, n.midi, { octaveTolerant })) {
+              setHits((h) => h + 1);
+              setValidationStatus('correct');
+              setFeedbackMsg(`No tempo! ${midiToNoteName(n.midi)} correta`);
+            } else {
+              setValidationStatus('idle');
+            }
+          }
+        } else {
+          break;
+        }
+      }
+
+      if (currentBeat >= totalBeats) {
+        setIsPlaying(false);
+        setFinished(true);
+        const total = Math.max(1, song.notes.length);
+        const acc = audioState.isListening ? Math.round((hits / total) * 100) : 100;
+        onPracticeCompleted?.(acc, hits * 100);
+        return;
+      }
+
+      raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, isPlaying, bpm, metronomeOn, playBackingNote, song]);
+
+  const handleFretClick = (stringIndex: number, fret: number, midi: number) => {
+    if (mode !== 'guided' || !currentNote || finished) return;
+
+    if (midi === currentNote.midi && stringIndex === currentNote.stringIndex && fret === currentNote.fret) {
+      setValidationStatus('correct');
+      setFeedbackMsg(`Certo! ${midiToNoteName(midi)} na posição correta.`);
+      setTimeout(() => {
+        setValidationStatus('idle');
+        advanceNote(true);
+      }, 150);
+    } else if (midi === currentNote.midi) {
+      setValidationStatus('correct');
+      setFeedbackMsg(
+        `Nota certa (${midiToNoteName(midi)}), dica: tente também na Corda ${tuning.strings[currentNote.stringIndex]?.shortName} Casa ${currentNote.fret}.`
+      );
+      setTimeout(() => {
+        setValidationStatus('idle');
+        advanceNote(true);
+      }, 180);
+    } else {
+      setMistakes((m) => m + 1);
+      setValidationStatus('wrong');
+      setFeedbackMsg(
+        `Você clicou em ${midiToNoteName(midi)}. O alvo é ${midiToNoteName(currentNote.midi)} (Corda ${tuning.strings[currentNote.stringIndex]?.shortName}, Casa ${currentNote.fret}).`
+      );
+    }
+  };
+
+  const handleReset = () => {
+    setIsPlaying(false);
+    setCurrentIndex(0);
+    setHits(0);
+    setMistakes(0);
+    setFinished(false);
+    setValidationStatus('idle');
+    setFeedbackMsg('Reiniciado! Toque a primeira nota destacada no braço.');
+  };
+
+  const accuracy =
+    hits + mistakes > 0 ? Math.round((hits / (hits + mistakes)) * 100) : 100;
+
+  return (
+    <div className="space-y-4">
+      {/* Top Practice Header Card */}
+      <div className="rounded-2xl border border-stone-800 bg-stone-900/70 p-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-300">
+                {song.source === 'lesson'
+                  ? 'Lição Acadêmica'
+                  : song.source === 'cifra'
+                    ? 'Cifra Importada'
+                    : song.source === 'tab'
+                      ? 'Tablatura'
+                      : song.source === 'file'
+                        ? 'Arquivo MIDI/GP'
+                        : 'Estudo'}
+              </span>
+              <span className="font-mono text-xs text-stone-400">
+                {song.notes.length} notas • {bpm} BPM • {song.timeSignature[0]}/{song.timeSignature[1]}
+              </span>
+            </div>
+            <h2 className="mt-1 text-lg sm:text-xl font-bold text-stone-100">{song.title}</h2>
+            {activeLessonMeta ? (
+              <p className="text-xs text-stone-400 mt-0.5">{activeLessonMeta.objective}</p>
+            ) : (
+              song.artist && <p className="text-xs text-stone-400 mt-0.5">{song.artist}</p>
+            )}
+          </div>
+
+          {/* Mode Tabs & Actions */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex rounded-xl border border-stone-700 bg-stone-950 p-1">
+              {(
+                [
+                  { id: 'guided', label: 'Guiado (Espera Nota)' },
+                  { id: 'playalong', label: 'Tempo Real' },
+                  { id: 'free', label: 'Livre & Escalas' },
+                ] as { id: PracticeMode; label: string }[]
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setMode(m.id);
+                  }}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    mode === m.id
+                      ? 'bg-amber-500 text-stone-950 font-semibold'
+                      : 'text-stone-300 hover:text-white'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenImporter}
+              className="flex items-center gap-1.5 rounded-xl border border-stone-700 bg-stone-800 px-3 py-2 text-xs font-medium text-stone-200 hover:bg-stone-700 cursor-pointer"
+            >
+              <Music2 className="h-3.5 w-3.5 text-amber-400" />
+              Trocar / Cifra
+            </button>
+
+            <button
+              type="button"
+              onClick={onLaunchMinigame}
+              className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 py-2 text-xs font-bold text-stone-950 shadow-md shadow-amber-500/20 hover:brightness-110 cursor-pointer"
+            >
+              <Gamepad2 className="h-4 w-4" />
+              Jogar no Minigame
+            </button>
+          </div>
+        </div>
+
+        {/* Live Feedback & Runner Controls */}
+        {mode !== 'free' && (
+          <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-stone-800 pt-3">
+            <div className="flex items-center gap-2.5">
+              {validationStatus === 'correct' ? (
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
+              ) : validationStatus === 'wrong' ? (
+                <XCircle className="h-5 w-5 shrink-0 text-rose-400" />
+              ) : (
+                <Compass className="h-5 w-5 shrink-0 text-amber-400" />
+              )}
+              <span
+                className={`text-xs sm:text-sm font-medium ${
+                  validationStatus === 'correct'
+                    ? 'text-emerald-300'
+                    : validationStatus === 'wrong'
+                      ? 'text-rose-300'
+                      : 'text-stone-200'
+                }`}
+              >
+                {finished
+                  ? `Estudo concluído! Precisão final: ${accuracy}% (${hits} acertos, ${mistakes} erros).`
+                  : feedbackMsg}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {mode === 'playalong' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (finished) handleReset();
+                      setIsPlaying((p) => !p);
+                    }}
+                    className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-stone-950 hover:bg-emerald-400 cursor-pointer"
+                  >
+                    {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                    {isPlaying ? 'Pausar' : 'Tocar'}
+                  </button>
+
+                  <label className="flex items-center gap-1.5 rounded-lg border border-stone-700 bg-stone-950 px-2.5 py-1 text-xs">
+                    <span className="text-stone-400">BPM</span>
+                    <input
+                      type="number"
+                      min={40}
+                      max={220}
+                      value={bpm}
+                      onChange={(e) => setBpm(Math.max(40, Math.min(220, Number(e.target.value) || 80)))}
+                      className="w-12 bg-transparent font-mono font-bold text-amber-300 outline-none"
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => setMetronomeOn((m) => !m)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
+                      metronomeOn
+                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                        : 'border-stone-700 bg-stone-950 text-stone-400'
+                    }`}
+                  >
+                    Metrônomo
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPlayBackingNote((b) => !b)}
+                    className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
+                      playBackingNote
+                        ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                        : 'border-stone-700 bg-stone-950 text-stone-400'
+                    }`}
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                    Guia
+                  </button>
+                </>
+              )}
+
+              {mode === 'guided' && currentNote && !finished && (
+                <button
+                  type="button"
+                  onClick={() => bassSynth.playNote(currentNote.midi, 0.8, 0.85, currentNote.technique)}
+                  className="flex items-center gap-1 rounded-lg border border-stone-700 bg-stone-800 px-2.5 py-1.5 text-xs font-medium text-stone-200 hover:bg-stone-700 cursor-pointer"
+                >
+                  <Volume2 className="h-3.5 w-3.5 text-amber-400" />
+                  Ouvir Nota Alvo
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+                title="Nota anterior"
+                className="rounded-lg border border-stone-700 bg-stone-950 p-1.5 text-stone-300 hover:bg-stone-800 cursor-pointer"
+              >
+                <SkipBack className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleReset}
+                className="flex items-center gap-1 rounded-lg border border-stone-700 bg-stone-950 px-2.5 py-1.5 text-xs text-stone-300 hover:bg-stone-800 cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reiniciar
+              </button>
+
+              <div className="rounded-lg bg-stone-950 border border-stone-800 px-2.5 py-1 font-mono text-xs">
+                <span className="text-emerald-400 font-bold">{hits}</span>
+                <span className="text-stone-500"> / </span>
+                <span className="text-rose-400">{mistakes} err</span>
+                <span className="text-stone-400 ml-2">({accuracy}%)</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Note Sequence Ribbon (for Guided / Play-Along) */}
+      {mode !== 'free' && song.notes.length > 0 && (
+        <div className="rounded-2xl border border-stone-800 bg-stone-900/50 p-3">
+          <div className="mb-2 flex items-center justify-between text-xs text-stone-400">
+            <span>
+              Sequência de Notas ({Math.min(currentIndex + 1, song.notes.length)} / {song.notes.length})
+            </span>
+            {currentNote && (
+              <span className="font-mono text-amber-300 font-semibold">
+                Alvo: {midiToPtNoteName(currentNote.midi)} • Corda{' '}
+                {tuning.strings[currentNote.stringIndex]?.shortName} • Casa {currentNote.fret} • Dedo{' '}
+                {currentNote.finger === 0 ? 'Solta (0)' : currentNote.finger}
+              </span>
+            )}
+          </div>
+          <div ref={ribbonRef} className="flex items-stretch gap-2 overflow-x-auto pb-1.5">
+            {song.notes.map((n, idx) => {
+              const isCurrent = idx === currentIndex && !finished;
+              const isPast = idx < currentIndex || finished;
+              const strName = tuning.strings[n.stringIndex]?.shortName ?? '?';
+              return (
+                <button
+                  key={n.id}
+                  type="button"
+                  data-note-idx={idx}
+                  onClick={() => {
+                    setCurrentIndex(idx);
+                    setFinished(false);
+                    setValidationStatus('idle');
+                    bassSynth.playNote(n.midi, 0.65, 0.85, n.technique);
+                  }}
+                  className={`flex min-w-[74px] shrink-0 flex-col items-center rounded-xl border px-2.5 py-2 text-center transition-all cursor-pointer ${
+                    isCurrent
+                      ? 'border-amber-400 bg-amber-500/20 shadow-md shadow-amber-500/10 scale-[1.03]'
+                      : isPast
+                        ? 'border-emerald-500/25 bg-emerald-500/5 opacity-70'
+                        : 'border-stone-800 bg-stone-950/80 hover:border-stone-600'
+                  }`}
+                >
+                  <span className="h-4 text-[10px] font-bold text-amber-400 truncate max-w-[68px]">
+                    {n.chordLabel ?? ''}
+                  </span>
+                  <span className="font-mono text-sm font-extrabold text-stone-100">
+                    {midiToNoteName(n.midi)}
+                  </span>
+                  <span className="mt-0.5 font-mono text-[11px] text-stone-400">
+                    {strName}:{n.fret}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Bass Fretboard */}
+      <Fretboard
+        tuning={tuning}
+        orientation={orientation}
+        showNoteNames={showNoteNames}
+        maxFret={maxFret}
+        scaleNotes={scaleNotes}
+        targetPosition={
+          currentNote && !finished
+            ? {
+                stringIndex: currentNote.stringIndex,
+                fret: currentNote.fret,
+                finger: currentNote.finger,
+                technique: currentNote.technique,
+              }
+            : null
+        }
+        nextPosition={
+          nextNote && !finished
+            ? {
+                stringIndex: nextNote.stringIndex,
+                fret: nextNote.fret,
+                finger: nextNote.finger,
+              }
+            : null
+        }
+        detectedMidi={audioState.pitch?.midi ?? null}
+        validationStatus={validationStatus}
+        onFretClick={handleFretClick}
+      />
+
+      {/* Bottom Controls: Fretboard View & Scale/Arpeggio Academic Explorer */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="rounded-2xl border border-stone-800 bg-stone-900/60 p-4 flex flex-col justify-between gap-3">
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400">
+              Visualização do Braço
+            </h3>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={onToggleOrientation}
+                className="flex items-center gap-1.5 rounded-lg border border-stone-700 bg-stone-950 px-3 py-1.5 text-xs font-medium text-stone-200 hover:bg-stone-800 cursor-pointer"
+              >
+                <FlipVertical className="h-3.5 w-3.5 text-amber-400" />
+                {orientation === 'tab' ? 'Visão Tablatura (Agudo ↑)' : 'Visão Músico POV (Grave ↑)'}
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleShowNoteNames}
+                className="rounded-lg border border-stone-700 bg-stone-950 px-3 py-1.5 text-xs font-medium text-stone-200 hover:bg-stone-800 cursor-pointer"
+              >
+                {showNoteNames ? 'Rótulo: Notas (C, D, E)' : 'Rótulo: Casas / Graus'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMaxFret((f) => (f === 15 ? 20 : 15))}
+                className="rounded-lg border border-stone-700 bg-stone-950 px-3 py-1.5 text-xs font-medium text-stone-200 hover:bg-stone-800 cursor-pointer"
+              >
+                Trastes: 0–{maxFret}
+              </button>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-stone-400 leading-relaxed">
+            Dica: Você pode clicar ou tocar diretamente em qualquer casa do braço virtual para ouvir o timbre
+            sintetizado ou conectar seu contrabaixo real via cabo P10/interface USB ou microfone.
+          </p>
+        </div>
+
+        {/* Scale & Arpeggio Explorer */}
+        <div className="lg:col-span-2 rounded-2xl border border-stone-800 bg-stone-900/60 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                Explorador Acadêmico de Escalas, Modos &amp; Arpejos
+              </h3>
+              <p className="text-xs text-stone-400">
+                Visualize qualquer escala ou arpejo no braço inteiro para improvisar e estudar
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-xs font-medium text-stone-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={scaleEnabled}
+                onChange={(e) => setScaleEnabled(e.target.checked)}
+                className="accent-amber-500"
+              />
+              Mostrar no braço
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label className="block text-[11px] text-stone-400 mb-1">Tônica (Root)</label>
+              <select
+                value={scaleRootPc}
+                onChange={(e) => {
+                  setScaleRootPc(Number(e.target.value));
+                  setScaleEnabled(true);
+                }}
+                className="w-full rounded-lg border border-stone-700 bg-stone-950 px-2.5 py-2 text-xs text-stone-100 outline-none focus:border-amber-500"
+              >
+                {PITCH_CLASS_LABELS.map((item) => (
+                  <option key={item.pc} value={item.pc}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] text-stone-400 mb-1">Escala / Modo / Arpejo</label>
+              <select
+                value={scaleId}
+                onChange={(e) => {
+                  setScaleId(e.target.value);
+                  setScaleEnabled(true);
+                }}
+                className="w-full rounded-lg border border-stone-700 bg-stone-950 px-2.5 py-2 text-xs text-stone-100 outline-none focus:border-amber-500"
+              >
+                {SCALES_AND_ARPEGGIOS.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    [{s.level}] {s.ptName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {activeScaleDef && (
+            <div className="mt-3 rounded-xl border border-stone-800 bg-stone-950/75 p-2.5 text-xs text-stone-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span>{activeScaleDef.description}</span>
+              <span className="shrink-0 font-mono text-[11px] text-amber-300 bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">
+                {activeScaleDef.intervalLabels.join(' - ')}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

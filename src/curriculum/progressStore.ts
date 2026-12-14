@@ -1,0 +1,124 @@
+import { BassConfigId } from '../music/types';
+
+export interface LessonProgress {
+  completed: boolean;
+  bestAccuracy: number;
+  bestScore: number;
+  lastPracticedAt: string;
+}
+
+export interface SongHighScore {
+  songTitle: string;
+  bestScore: number;
+  bestAccuracy: number;
+  stars: 1 | 2 | 3;
+}
+
+export interface UserPreferences {
+  tuningId: BassConfigId;
+  orientation: 'tab' | 'pov';
+  octaveTolerant: boolean;
+  showNoteNames: boolean;
+}
+
+export interface BassLabStore {
+  lessons: Record<string, LessonProgress>;
+  songScores: Record<string, SongHighScore>;
+  preferences: UserPreferences;
+}
+
+const STORAGE_KEY = 'basslab-studio-store-v1';
+
+const DEFAULT_STORE: BassLabStore = {
+  lessons: {},
+  songScores: {},
+  preferences: {
+    tuningId: '4-standard',
+    orientation: 'tab',
+    octaveTolerant: true,
+    showNoteNames: true,
+  },
+};
+
+export function loadStore(): BassLabStore {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_STORE;
+    const parsed = JSON.parse(raw) as Partial<BassLabStore>;
+    return {
+      lessons: parsed.lessons ?? {},
+      songScores: parsed.songScores ?? {},
+      preferences: { ...DEFAULT_STORE.preferences, ...(parsed.preferences ?? {}) },
+    };
+  } catch {
+    return DEFAULT_STORE;
+  }
+}
+
+export function saveStore(store: BassLabStore): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function recordLessonResult(
+  store: BassLabStore,
+  lessonId: string,
+  accuracy: number,
+  score = 0
+): BassLabStore {
+  const prev = store.lessons[lessonId];
+  const updated: BassLabStore = {
+    ...store,
+    lessons: {
+      ...store.lessons,
+      [lessonId]: {
+        completed: (prev?.completed ?? false) || accuracy >= 70,
+        bestAccuracy: Math.max(prev?.bestAccuracy ?? 0, Math.round(accuracy)),
+        bestScore: Math.max(prev?.bestScore ?? 0, Math.round(score)),
+        lastPracticedAt: new Date().toISOString(),
+      },
+    },
+  };
+  saveStore(updated);
+  return updated;
+}
+
+export function recordSongGameScore(
+  store: BassLabStore,
+  songKey: string,
+  songTitle: string,
+  score: number,
+  accuracy: number
+): BassLabStore {
+  const stars: 1 | 2 | 3 = accuracy >= 90 ? 3 : accuracy >= 75 ? 2 : 1;
+  const prev = store.songScores[songKey];
+  const updated: BassLabStore = {
+    ...store,
+    songScores: {
+      ...store.songScores,
+      [songKey]: {
+        songTitle,
+        bestScore: Math.max(prev?.bestScore ?? 0, Math.round(score)),
+        bestAccuracy: Math.max(prev?.bestAccuracy ?? 0, Math.round(accuracy)),
+        stars: prev ? (Math.max(prev.stars, stars) as 1 | 2 | 3) : stars,
+      },
+    },
+  };
+  saveStore(updated);
+  return updated;
+}
+
+export function updatePreferences(
+  store: BassLabStore,
+  patch: Partial<UserPreferences>
+): BassLabStore {
+  const updated: BassLabStore = {
+    ...store,
+    preferences: { ...store.preferences, ...patch },
+  };
+  saveStore(updated);
+  return updated;
+}

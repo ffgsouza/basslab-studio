@@ -1,0 +1,258 @@
+import { BassTuning, FretboardScaleNote, ScaleDefinition } from './types';
+import { MAX_FRET } from './tuning';
+
+export const SCALES_AND_ARPEGGIOS: ScaleDefinition[] = [
+  {
+    id: 'major',
+    name: 'Major (Ionian)',
+    ptName: 'Escala Maior (Jônio)',
+    category: 'Escalas Fundamentais',
+    level: 'Iniciante',
+    intervals: [0, 2, 4, 5, 7, 9, 11],
+    intervalLabels: ['R', '2', '3', '4', '5', '6', '7'],
+    description: 'Base da harmonia tonal ocidental. Essencial para leitura, construção de linhas diatônicas e compreensão de todos os modos.',
+  },
+  {
+    id: 'natural-minor',
+    name: 'Natural Minor (Aeolian)',
+    ptName: 'Menor Natural (Eólio)',
+    category: 'Escalas Fundamentais',
+    level: 'Iniciante',
+    intervals: [0, 2, 3, 5, 7, 8, 10],
+    intervalLabels: ['R', '2', 'b3', '4', '5', 'b6', 'b7'],
+    description: 'Escala menor padrão usada em rock, pop, baladas e progressões menores naturais.',
+  },
+  {
+    id: 'dorian',
+    name: 'Dorian',
+    ptName: 'Modo Dórico',
+    category: 'Modos Gregos',
+    level: 'Intermediário',
+    intervals: [0, 2, 3, 5, 7, 9, 10],
+    intervalLabels: ['R', '2', 'b3', '4', '5', '6', 'b7'],
+    description: 'O modo menor do funk, soul, fusion e jazz modal (ex: So What). A 6ª maior traz brilho característico sobre acordes m7.',
+  },
+  {
+    id: 'phrygian',
+    name: 'Phrygian',
+    ptName: 'Modo Frígio',
+    category: 'Modos Gregos',
+    level: 'Intermediário',
+    intervals: [0, 1, 3, 5, 7, 8, 10],
+    intervalLabels: ['R', 'b2', 'b3', '4', '5', 'b6', 'b7'],
+    description: 'Sonoridade tensa e espanhola/flamenca ou metal, marcada pela segunda menor (b2) logo acima da tônica.',
+  },
+  {
+    id: 'lydian',
+    name: 'Lydian',
+    ptName: 'Modo Lídio',
+    category: 'Modos Gregos',
+    level: 'Intermediário',
+    intervals: [0, 2, 4, 6, 7, 9, 11],
+    intervalLabels: ['R', '2', '3', '#4', '5', '6', '7'],
+    description: 'Modo maior luminoso com #4 (4ª aumentada), muito usado em MPB, jazz contemporâneo e acordes Maj7(#11).',
+  },
+  {
+    id: 'mixolydian',
+    name: 'Mixolydian',
+    ptName: 'Modo Mixolídio',
+    category: 'Modos Gregos',
+    level: 'Intermediário',
+    intervals: [0, 2, 4, 5, 7, 9, 10],
+    intervalLabels: ['R', '2', '3', '4', '5', '6', 'b7'],
+    description: 'Modo dominante por excelência: base do funk, blues rock, reggae e baião tradicional.',
+  },
+  {
+    id: 'locrian',
+    name: 'Locrian',
+    ptName: 'Modo Lócrio',
+    category: 'Modos Gregos',
+    level: 'Avançado',
+    intervals: [0, 1, 3, 5, 6, 8, 10],
+    intervalLabels: ['R', 'b2', 'b3', '4', 'b5', 'b6', 'b7'],
+    description: 'Associado ao acorde meio-diminuto (m7b5) no II grau menor em progressões ii-V-i.',
+  },
+  {
+    id: 'minor-pentatonic',
+    name: 'Minor Pentatonic',
+    ptName: 'Pentatônica Menor',
+    category: 'Pentatônicas & Blues',
+    level: 'Iniciante',
+    intervals: [0, 3, 5, 7, 10],
+    intervalLabels: ['R', 'b3', '4', '5', 'b7'],
+    description: 'O vocabulário mais universal para grooves de rock, funk, blues e preenchimentos (fills) seguros.',
+  },
+  {
+    id: 'major-pentatonic',
+    name: 'Major Pentatonic',
+    ptName: 'Pentatônica Maior',
+    category: 'Pentatônicas & Blues',
+    level: 'Iniciante',
+    intervals: [0, 2, 4, 7, 9],
+    intervalLabels: ['R', '2', '3', '5', '6'],
+    description: 'Sonoridade aberta, alegre e melódica, clássica do country, soul Motown e pop.',
+  },
+  {
+    id: 'blues',
+    name: 'Blues Scale',
+    ptName: 'Escala Blues (Hexafônica)',
+    category: 'Pentatônicas & Blues',
+    level: 'Intermediário',
+    intervals: [0, 3, 5, 6, 7, 10],
+    intervalLabels: ['R', 'b3', '4', 'b5', '5', 'b7'],
+    description: 'Pentatônica menor enriquecida com a blue note (b5) para frases idiomáticas e passagens cromáticas.',
+  },
+  {
+    id: 'melodic-minor',
+    name: 'Melodic Minor',
+    ptName: 'Menor Melódica (Jazz)',
+    category: 'Menores & Simétricas',
+    level: 'Avançado',
+    intervals: [0, 2, 3, 5, 7, 9, 11],
+    intervalLabels: ['R', '2', 'b3', '4', '5', '6', '7'],
+    description: 'Fundamental no jazz moderno e na Bossa Nova para acordes m(Maj7) e fonte dos modos Lídio b7 e Alterado.',
+  },
+  {
+    id: 'lydian-dominant',
+    name: 'Lydian Dominant (Lydian b7)',
+    ptName: 'Modo Lídio b7 (Nordestino)',
+    category: 'Menores & Simétricas',
+    level: 'Avançado',
+    intervals: [0, 2, 4, 6, 7, 9, 10],
+    intervalLabels: ['R', '2', '3', '#4', '5', '6', 'b7'],
+    description: '4º modo da Menor Melódica. Assinatura da música nordestina (baião/frevo) e dominantes sem resolução (subV7).',
+  },
+  {
+    id: 'altered',
+    name: 'Altered (Super Locrian)',
+    ptName: 'Escala Alterada',
+    category: 'Menores & Simétricas',
+    level: 'Avançado',
+    intervals: [0, 1, 3, 4, 6, 8, 10],
+    intervalLabels: ['R', 'b9', '#9', '3', 'b5', '#5', 'b7'],
+    description: '7º modo da Menor Melódica. Contém todas as alterações possíveis (b9, #9, b5, #5) sobre acordes V7alt.',
+  },
+  {
+    id: 'harmonic-minor',
+    name: 'Harmonic Minor',
+    ptName: 'Menor Harmônica',
+    category: 'Menores & Simétricas',
+    level: 'Intermediário',
+    intervals: [0, 2, 3, 5, 7, 8, 11],
+    intervalLabels: ['R', '2', 'b3', '4', '5', 'b6', '7'],
+    description: 'Cria o acorde dominante V7 na tonalidade menor através da 7ª maior (sensível) combinada com b6.',
+  },
+  {
+    id: 'diminished-hw',
+    name: 'Diminished (Half-Whole)',
+    ptName: 'Diminuta (Semitom-Tom)',
+    category: 'Menores & Simétricas',
+    level: 'Avançado',
+    intervals: [0, 1, 3, 4, 6, 7, 9, 10],
+    intervalLabels: ['R', 'b9', '#9', '3', '#11', '5', '13', 'b7'],
+    description: 'Escala simétrica de 8 notas para acordes dominantes 7(b9, 13) e linhas cromáticas avançadas.',
+  },
+  {
+    id: 'triad-maj',
+    name: 'Major Triad',
+    ptName: 'Tríade Maior',
+    category: 'Arpejos',
+    level: 'Iniciante',
+    intervals: [0, 4, 7],
+    intervalLabels: ['R', '3', '5'],
+    description: 'Os 3 pilares de um acorde maior. Base absoluta para construção de linhas de baixo.',
+  },
+  {
+    id: 'triad-min',
+    name: 'Minor Triad',
+    ptName: 'Tríade Menor',
+    category: 'Arpejos',
+    level: 'Iniciante',
+    intervals: [0, 3, 7],
+    intervalLabels: ['R', 'b3', '5'],
+    description: 'Os 3 pilares de um acorde menor. A terça menor define o caráter sombrio ou introspectivo.',
+  },
+  {
+    id: 'arp-maj7',
+    name: 'Major 7th Arpeggio',
+    ptName: 'Arpejo Tétrade Maj7 (7M)',
+    category: 'Arpejos',
+    level: 'Intermediário',
+    intervals: [0, 4, 7, 11],
+    intervalLabels: ['R', '3', '5', '7'],
+    description: 'Essencial na Bossa Nova, MPB e Jazz para delinear acordes de tônica e subdominante com 7ª maior.',
+  },
+  {
+    id: 'arp-min7',
+    name: 'Minor 7th Arpeggio',
+    ptName: 'Arpejo Tétrade m7',
+    category: 'Arpejos',
+    level: 'Intermediário',
+    intervals: [0, 3, 7, 10],
+    intervalLabels: ['R', 'b3', '5', 'b7'],
+    description: 'Arpejo padrão para acordes menores com 7ª menor, onipresente em funk, soul e ii-V-I.',
+  },
+  {
+    id: 'arp-dom7',
+    name: 'Dominant 7th Arpeggio',
+    ptName: 'Arpejo Tétrade Dominante (7)',
+    category: 'Arpejos',
+    level: 'Intermediário',
+    intervals: [0, 4, 7, 10],
+    intervalLabels: ['R', '3', '5', 'b7'],
+    description: 'Contém o trítono (3 e b7) responsável pela tensão que resolve na tônica.',
+  },
+  {
+    id: 'arp-m7b5',
+    name: 'Half-Diminished Arpeggio',
+    ptName: 'Arpejo Meio-Diminuto (m7b5)',
+    category: 'Arpejos',
+    level: 'Avançado',
+    intervals: [0, 3, 6, 10],
+    intervalLabels: ['R', 'b3', 'b5', 'b7'],
+    description: 'Arpejo chave do II grau em tonalidades menores (iiø7 - V7 - i).',
+  },
+  {
+    id: 'arp-dim7',
+    name: 'Diminished 7th Arpeggio',
+    ptName: 'Arpejo Diminuto (dim7)',
+    category: 'Arpejos',
+    level: 'Avançado',
+    intervals: [0, 3, 6, 9],
+    intervalLabels: ['R', 'b3', 'b5', 'bb7'],
+    description: 'Estrutura simétrica em terças menores usada em acordes de passagem diminutos e dominantes com b9.',
+  },
+];
+
+export function getScaleById(id: string): ScaleDefinition | undefined {
+  return SCALES_AND_ARPEGGIOS.find((s) => s.id === id);
+}
+
+export function mapScaleToFretboard(
+  rootPitchClass: number,
+  scale: ScaleDefinition,
+  tuning: BassTuning,
+  maxFret = MAX_FRET
+): FretboardScaleNote[] {
+  const result: FretboardScaleNote[] = [];
+  for (const str of tuning.strings) {
+    for (let fret = 0; fret <= maxFret; fret++) {
+      const midi = str.midi + fret;
+      const pc = ((midi % 12) + 12) % 12;
+      const intervalSemitones = ((pc - rootPitchClass) % 12 + 12) % 12;
+      const idx = scale.intervals.indexOf(intervalSemitones);
+      if (idx !== -1) {
+        result.push({
+          stringIndex: str.index,
+          fret,
+          midi,
+          pitchClass: pc,
+          intervalSemitones,
+          intervalLabel: scale.intervalLabels[idx],
+          isRoot: intervalSemitones === 0,
+        });
+      }
+    }
+  }
+  return result;
+}

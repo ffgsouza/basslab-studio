@@ -1,0 +1,46 @@
+# BassLab Studio
+
+Simulador acadêmico e interativo de **contrabaixo elétrico (4, 5 e 6 cordas)** em React, TypeScript, Tailwind CSS e Web Audio API.
+
+**Versão Web (HTTPS — pronta para Notebook e Tablet com microfone/interface USB):**  
+https://ffgsouza.github.io/basslab-studio/
+
+## Principais Recursos
+
+- **Simulador Interativo no Braço (`4`, `5` e `6` cordas):** suporta `4c Padrão (E-A-D-G)`, `Drop D`, `Eb`, `5c (B-E-A-D-G)` e `6c (B-E-A-D-G-C)`, inversão *Tablatura / Músico POV* e sintetizador Web Audio integrado.
+- **Entrada de Áudio Real (Microfone, Caixa ou Interface USB/P10):** detector de pitch **YIN** calibrado para frequências graves (`B0 ~30.9 Hz`, `E1 ~41.2 Hz`), filtro passa-baixa/alta, verificação sub-harmônica e *Modo Microfone (Tolerância de Oitava)*.
+- **Importador de Músicas, Cifras e Partituras:**
+  - **Colar Cifra (estilo Cifra Club):** reconhece acordes brasileiros (`7M`, `m7(b5)`, `D/F#`, seções `[Intro]`, `[Refrão]`) e gera linhas de baixo em 6 estilos (*Tônicas*, *Tônica + Quinta*, *Arpejos*, *Walking Bass*, *Bossa Nova* e *Samba*).
+  - **Tablatura ASCII:** leitura de tablaturas 4/5/6 cordas com técnicas (`h`, `p`, `/`, `x`).
+  - **Arquivos `.mid`, `.midi`, `.xml`, `.musicxml`, `.mxl`, `.gp`, `.gp3`, `.gp4`, `.gp5`, `.gpx`.**
+- **Minigame "Bass Hero":** pista em perspectiva com suporte simultâneo a áudio real do baixo, teclado (`1–6` ou `A–H`), toque na tela e modo *Demo Auto*.
+- **Academia (20 Lições):** currículo progressivo do Iniciante ao Avançado (incluindo Bossa Nova, Samba, Baião, Walking Bass, Menor Melódica/Alterada e compassos ímpares).
+
+## Desenvolvimento Local
+
+```bash
+npm install
+npm run dev
+```
+
+Outros comandos:
+
+```bash
+npm run test   # Executa os testes unitários (Vitest)
+npm run build  # Verifica TypeScript e gera o bundle em dist/
+```
+
+## Sincronizando alterações entre Tablet/Web e PC
+
+- Ao editar pelo navegador (Claude/ChatGPT conectado ao GitHub, GitHub.dev ou Codespaces), basta fazer commit na branch `main` — o GitHub Actions atualiza automaticamente o link do GitHub Pages.
+- De volta ao PC, atualize sua cópia local com:
+
+```powershell
+git pull origin main
+```
+
+- Para enviar alterações deste PC mantendo a conta global do sistema intacta (`gpecxdev-boop`), alterne temporariamente para `ffgsouza` durante o push:
+
+```powershell
+gh auth switch --user ffgsouza; git push; gh auth switch --user gpecxdev-boop
+```
