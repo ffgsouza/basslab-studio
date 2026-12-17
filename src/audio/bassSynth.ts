@@ -186,6 +186,57 @@ class BassSynthEngine {
     osc.start(t);
     osc.stop(t + 0.055);
   }
+
+  /**
+   * Warm electric-piano/pad chord voicing in mid register (C3-B4) so harmony
+   * sits clearly above the electric bass without muddying low frequencies.
+   */
+  public playChord(
+    rootPc: number,
+    intervals: number[],
+    durationSec = 1.4,
+    velocity = 0.55
+  ): void {
+    const ctx = this.getContext();
+    if (!this.compressor) return;
+
+    const now = ctx.currentTime + 0.006;
+    const dur = Math.max(0.15, Math.min(4.5, durationSec));
+    const amp = Math.max(0.05, Math.min(1, velocity));
+
+    // Place chord root in C3 (48) .. B3 (59)
+    const rootMidi = 48 + ((rootPc % 12) + 12) % 12;
+    const uniqueIntervals = Array.from(new Set([0, ...intervals])).slice(0, 5);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1450, now);
+    filter.Q.setValueAtTime(0.8, now);
+    filter.connect(this.compressor);
+
+    const perVoiceAmp = (0.22 * amp) / Math.max(1, Math.sqrt(uniqueIntervals.length));
+
+    uniqueIntervals.forEach((iv, idx) => {
+      const noteStart = now + idx * 0.012;
+      const midi = rootMidi + iv;
+      const freq = midiToFreq(midi);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, noteStart);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, noteStart);
+      env.gain.linearRampToValueAtTime(perVoiceAmp, noteStart + 0.02);
+      env.gain.exponentialRampToValueAtTime(perVoiceAmp * 0.65, noteStart + Math.min(0.3, dur * 0.45));
+      env.gain.exponentialRampToValueAtTime(0.0001, noteStart + dur + 0.08);
+
+      osc.connect(env);
+      env.connect(filter);
+      osc.start(noteStart);
+      osc.stop(noteStart + dur + 0.12);
+    });
+  }
 }
 
 export const bassSynth = new BassSynthEngine();

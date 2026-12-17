@@ -37,7 +37,15 @@ Olha pro braço e sente o pulso entrar
 Em7              C9
 Cada nota firme faz a banda segurar
 Am7              D7
-Prepara o retorno pra voltar ao tom`,
+Prepara o retorno pra voltar ao tom
+
+[Refrão]
+G                D/F#
+Segura o groove na marcação do compasso
+Em7              C9
+A tônica e a quinta firmam cada passo
+Am7      D7      G
+Fechei a frase na volta do refrão`,
   },
   {
     id: 'blues-12-a',
@@ -148,76 +156,143 @@ export function parseChordToken(token: string): Omit<ParsedChordEvent, 'startBea
   };
 }
 
+export interface ParsedCifraChordPlacement {
+  chordIndex: number;
+  symbol: string;
+  column: number;
+  startBeat: number;
+  durationBeats: number;
+}
+
+export interface ParsedCifraLine {
+  id: string;
+  type: 'section' | 'chord-lyric' | 'lyric';
+  sectionLabel?: string;
+  chords?: ParsedCifraChordPlacement[];
+  rawChordLine?: string;
+  lyricLine?: string;
+  startBeat: number;
+  endBeat: number;
+}
+
 export interface ParsedCifraResult {
   chords: ParsedChordEvent[];
   sections: SongSection[];
+  lines: ParsedCifraLine[];
 }
 
 export function parseCifraText(text: string, beatsPerChord = 4): ParsedCifraResult {
-  const lines = text.split(/\r?\n/);
+  const rawLines = text.split(/\r?\n/);
   const chords: ParsedChordEvent[] = [];
   const sections: SongSection[] = [];
+  const parsedLines: ParsedCifraLine[] = [];
 
   let currentBeat = 0;
   let currentSection = '';
 
-  for (let i = 0; i < lines.length; i++) {
-    const rawLine = lines[i].trim();
-    if (!rawLine) continue;
+  for (let i = 0; i < rawLines.length; i++) {
+    const originalLine = rawLines[i];
+    const trimmed = originalLine.trim();
+    if (!trimmed) continue;
 
-    const sectionMatch = SECTION_RE.exec(rawLine);
+    const sectionMatch = SECTION_RE.exec(trimmed);
     if (sectionMatch) {
       currentSection = sectionMatch[1].trim();
       sections.push({ label: currentSection, startBeat: currentBeat });
+      parsedLines.push({
+        id: `line-${parsedLines.length}`,
+        type: 'section',
+        sectionLabel: currentSection,
+        startBeat: currentBeat,
+        endBeat: currentBeat,
+      });
       continue;
     }
 
-    // Tokenize by whitespace, keeping bar separators as neutral tokens
-    const tokens = rawLine.split(/\s+/).filter(Boolean);
-    if (tokens.length === 0) continue;
+    // Tokenize keeping exact character offsets so chord badges align above lyrics
+    const tokenMatches: { token: string; column: number }[] = [];
+    const tokenRe = /\S+/g;
+    let m: RegExpExecArray | null;
+    while ((m = tokenRe.exec(originalLine)) !== null) {
+      tokenMatches.push({ token: m[0], column: m.index });
+    }
+    if (tokenMatches.length === 0) continue;
 
-    const nonBarTokens = tokens.filter((t) => t !== '|' && t !== '||');
+    const nonBarTokens = tokenMatches.filter((t) => t.token !== '|' && t.token !== '||');
     if (nonBarTokens.length === 0) continue;
 
-    const parsedTokens = nonBarTokens.map((t) => parseChordToken(t));
-    const validCount = parsedTokens.filter((p) => p !== null).length;
+    const parsedTokens = nonBarTokens.map((t) => ({
+      ...t,
+      parsed: parseChordToken(t.token),
+    }));
+    const validCount = parsedTokens.filter((p) => p.parsed !== null).length;
 
     // A chord line must have >= 60% valid chord tokens (prevents treating lyrics like "A casa é..." as chords)
     const isSingleWordChord = nonBarTokens.length === 1 && validCount === 1;
     const isMultiChordLine = nonBarTokens.length >= 2 && validCount / nonBarTokens.length >= 0.6;
 
     if (!isSingleWordChord && !isMultiChordLine) {
+      parsedLines.push({
+        id: `line-${parsedLines.length}`,
+        type: 'lyric',
+        lyricLine: trimmed,
+        startBeat: currentBeat,
+        endBeat: currentBeat,
+      });
       continue;
     }
 
-    // Look ahead for a lyric line right beneath this chord line
+    // Look ahead for a lyric line right beneath this chord line and consume it so it isn't duplicated
     let lyricLine: string | undefined;
-    if (i + 1 < lines.length) {
-      const nextRaw = lines[i + 1].trim();
-      if (nextRaw && !SECTION_RE.test(nextRaw)) {
-        const nextTokens = nextRaw.split(/\s+/).filter((t) => t !== '|' && t !== '||');
+    if (i + 1 < rawLines.length) {
+      const nextRaw = rawLines[i + 1].trimEnd();
+      const nextTrimmed = nextRaw.trim();
+      if (nextTrimmed && !SECTION_RE.test(nextTrimmed)) {
+        const nextTokens = nextTrimmed.split(/\s+/).filter((t) => t !== '|' && t !== '||');
         const nextValid = nextTokens.filter((t) => parseChordToken(t) !== null).length;
         if (nextTokens.length > 0 && nextValid / nextTokens.length < 0.6) {
           lyricLine = nextRaw;
+          i++;
         }
       }
     }
 
+    const lineStartBeat = currentBeat;
+    const linePlacements: ParsedCifraChordPlacement[] = [];
+
     for (let idx = 0; idx < parsedTokens.length; idx++) {
-      const parsed = parsedTokens[idx];
-      if (!parsed) continue;
+      const item = parsedTokens[idx];
+      if (!item.parsed) continue;
+      const chordIndex = chords.length;
       chords.push({
-        ...parsed,
+        ...item.parsed,
         startBeat: currentBeat,
         durationBeats: beatsPerChord,
-        lyric: idx === 0 ? lyricLine : undefined,
+        lyric: idx === 0 ? lyricLine?.trim() : undefined,
         section: currentSection || undefined,
+      });
+      linePlacements.push({
+        chordIndex,
+        symbol: item.parsed.symbol,
+        column: item.column,
+        startBeat: currentBeat,
+        durationBeats: beatsPerChord,
       });
       currentBeat += beatsPerChord;
     }
+
+    parsedLines.push({
+      id: `line-${parsedLines.length}`,
+      type: 'chord-lyric',
+      chords: linePlacements,
+      rawChordLine: originalLine,
+      lyricLine,
+      startBeat: lineStartBeat,
+      endBeat: currentBeat,
+    });
   }
 
-  return { chords, sections };
+  return { chords, sections, lines: parsedLines };
 }
 
 function pitchClassToLowBassMidi(pc: number, tuning: BassTuning): number {

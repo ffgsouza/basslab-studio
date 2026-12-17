@@ -65,6 +65,17 @@ Resolvendo no acorde menor`;
     expect(parsed.chords[1].rootPc).toBe(2);
     expect(parsed.chords[1].bassPc).toBe(6);
 
+    // Check line-by-line structure for Cifra Club-style auto-scrolling player
+    expect(parsed.lines.filter((l) => l.type === 'section')).toHaveLength(2);
+    const chordLyricLines = parsed.lines.filter((l) => l.type === 'chord-lyric');
+    expect(chordLyricLines).toHaveLength(3);
+    expect(chordLyricLines[1].lyricLine).toBe('Caminhando pelo braço do contrabaixo');
+    expect(chordLyricLines[1].chords?.[1]).toMatchObject({
+      symbol: 'D/F#',
+      chordIndex: 5,
+    });
+    expect(chordLyricLines[1].chords![1].column).toBeGreaterThan(0);
+
     const styles = [
       'roots',
       'root-fifth',

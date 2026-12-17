@@ -2,8 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   FileAudio,
   FileCode2,
-  Gamepad2,
-  Guitar,
   Music,
   Sparkles,
   Upload,
@@ -15,13 +13,13 @@ import {
 } from '../music/cifraParser';
 import { ParsedMusicFile, parseImportedMusicFile } from '../music/fileImporter';
 import { parseAsciiTab, TAB_SAMPLES } from '../music/tabParser';
-import { midiToNoteName } from '../music/tuning';
 import {
   BasslineStyle,
   BassTuning,
   FretboardRegion,
   PlayableSong,
 } from '../music/types';
+import { CifraLivePlayer } from './CifraLivePlayer';
 
 type ImportMode = 'cifra' | 'tab' | 'file';
 
@@ -35,6 +33,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
   onLoadSong,
 }) => {
   const [importMode, setImportMode] = useState<ImportMode>('cifra');
+  const [stageMode, setStageMode] = useState(false);
 
   // Cifra state
   const [cifraTitle, setCifraTitle] = useState(CIFRA_SAMPLES[0].title);
@@ -167,8 +166,9 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left Editor Panel */}
-        <div className="lg:col-span-7 rounded-2xl border border-stone-800 bg-stone-900/60 p-4 space-y-4">
+        {/* Left Editor Panel (hidden in Modo Palco) */}
+        {!stageMode && (
+          <div className="lg:col-span-5 rounded-2xl border border-stone-800 bg-stone-900/60 p-4 space-y-4">
           {importMode === 'cifra' && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -415,104 +415,27 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
               )}
             </div>
           )}
-        </div>
-
-        {/* Right Preview & Action Panel */}
-        <div className="lg:col-span-5 rounded-2xl border border-stone-800 bg-stone-900/60 p-4 flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <h3 className="text-sm font-bold text-amber-400">
-              Pré-visualização do Arranjo no Braço ({tuning.shortLabel})
-            </h3>
-
-            {importMode === 'cifra' && (
-              <div>
-                <span className="text-[11px] text-stone-400 block mb-1.5">
-                  Acordes reconhecidos ({parsedCifra.chords.length}):
-                </span>
-                {parsedCifra.chords.length === 0 ? (
-                  <p className="text-xs text-rose-300">
-                    Nenhum acorde válido identificado ainda. Digite cifras como G, Em7, D/F#, Cmaj7.
-                  </p>
-                ) : (
-                  <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-                    {parsedCifra.chords.map((ch, idx) => (
-                      <span
-                        key={`${ch.symbol}-${idx}`}
-                        className="rounded-md border border-stone-700 bg-stone-950 px-2 py-0.5 font-mono text-xs font-semibold text-amber-300"
-                      >
-                        {ch.symbol}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {activeSong ? (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-stone-300">
-                  <span>Notas mapeadas: {activeSong.notes.length}</span>
-                  <span className="font-mono text-stone-400">{activeSong.bpm} BPM</span>
-                </div>
-
-                <div className="max-h-64 overflow-y-auto rounded-xl border border-stone-800 bg-stone-950 p-2.5 space-y-1.5">
-                  {activeSong.notes.slice(0, 32).map((n) => {
-                    const strName = tuning.strings[n.stringIndex]?.shortName ?? '?';
-                    return (
-                      <div
-                        key={n.id}
-                        className="flex items-center justify-between rounded-lg bg-stone-900/80 px-2.5 py-1.5 text-xs"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span className="w-12 font-mono text-[11px] text-amber-400 truncate">
-                            {n.chordLabel ?? `t=${n.startBeat.toFixed(1)}`}
-                          </span>
-                          <span className="font-mono font-bold text-stone-100">
-                            {midiToNoteName(n.midi)}
-                          </span>
-                        </div>
-                        <span className="font-mono text-[11px] text-stone-400">
-                          Corda {strName} • Casa {n.fret} (Dedo {n.finger})
-                        </span>
-                      </div>
-                    );
-                  })}
-                  {activeSong.notes.length > 32 && (
-                    <p className="text-center text-[11px] text-stone-500 pt-1">
-                      + {activeSong.notes.length - 32} notas adicionais...
-                    </p>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-stone-800 bg-stone-950/70 p-6 text-center text-xs text-stone-500">
-                Preencha ou carregue uma música à esquerda para visualizar as posições no contrabaixo.
-              </div>
-            )}
           </div>
+        )}
 
-          {/* Primary Launch Buttons */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-stone-800">
-            <button
-              type="button"
-              disabled={!activeSong}
-              onClick={() => activeSong && onLoadSong(activeSong, 'simulator')}
-              className="flex items-center justify-center gap-2 rounded-xl border border-stone-700 bg-stone-800 px-4 py-3 text-xs font-bold text-stone-100 hover:bg-stone-700 disabled:opacity-40 cursor-pointer"
-            >
-              <Guitar className="h-4 w-4 text-amber-400" />
-              Estudar no Simulador
-            </button>
-
-            <button
-              type="button"
-              disabled={!activeSong}
-              onClick={() => activeSong && onLoadSong(activeSong, 'minigame')}
-              className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-3 text-xs font-bold text-stone-950 shadow-lg shadow-amber-500/20 hover:brightness-110 disabled:opacity-40 cursor-pointer"
-            >
-              <Gamepad2 className="h-4 w-4" />
-              Jogar no Minigame
-            </button>
-          </div>
+        {/* Right Live Player & Auto-Scroll Panel */}
+        <div className={stageMode ? 'lg:col-span-12' : 'lg:col-span-7'}>
+          {activeSong ? (
+            <CifraLivePlayer
+              song={activeSong}
+              tuning={tuning}
+              parsedCifra={importMode === 'cifra' ? parsedCifra : null}
+              stageMode={stageMode}
+              onToggleStageMode={() => setStageMode((s) => !s)}
+              onOpenSimulator={() => onLoadSong(activeSong, 'simulator')}
+              onOpenMinigame={() => onLoadSong(activeSong, 'minigame')}
+            />
+          ) : (
+            <div className="rounded-2xl border border-stone-800 bg-stone-900/60 p-8 text-center text-xs text-stone-400">
+              Preencha uma cifra válida (ex.: G, Em7, D/F#), cole uma tablatura ASCII ou carregue um arquivo
+              MIDI / MusicXML / Guitar Pro à esquerda para escutar e acompanhar ao vivo.
+            </div>
+          )}
         </div>
       </div>
 
