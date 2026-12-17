@@ -1,9 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AIConfigState, isAIConfigured, loadAIConfig } from './ai/aiClient';
 import { AudioInputState, audioInputManager } from './audio/pitchDetector';
 import { AcademyView } from './components/AcademyView';
-import { AITeacherView } from './components/AITeacherView';
-import { AppTab, AudioHeader } from './components/AudioHeader';
+import { AgentSidebar } from './components/AgentSidebar';
 import { BassHeroGame } from './components/BassHeroGame';
+import { AppTab, DesktopRibbon } from './components/DesktopRibbon';
+import { DesktopStatusBar } from './components/DesktopStatusBar';
+import { LibrarySidebar } from './components/LibrarySidebar';
 import { SimulatorView } from './components/SimulatorView';
 import { SongImporterView } from './components/SongImporterView';
 import { ACADEMIC_CURRICULUM, AcademicLesson } from './curriculum/academicCurriculum';
@@ -22,8 +25,21 @@ export const App: React.FC = () => {
   const [store, setStore] = useState<BassLabStore>(() => loadStore());
   const [activeTab, setActiveTab] = useState<AppTab>('simulator');
   const [audioState, setAudioState] = useState<AudioInputState>(() => audioInputManager.getState());
+  const [aiConfig, setAiConfig] = useState<AIConfigState>(() => loadAIConfig());
 
-  // Default to Lesson 1 on first load so the user can immediately play & test
+  // Desktop window layout state
+  const [leftOpen, setLeftOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
+  );
+  const [agentOpen, setAgentOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1100 : false
+  );
+  const [agentWidth, setAgentWidth] = useState<number>(390);
+  const [isDraggingAgent, setIsDraggingAgent] = useState<boolean>(false);
+  const [ribbonCollapsed, setRibbonCollapsed] = useState<boolean>(false);
+  const [openConfigSignal, setOpenConfigSignal] = useState<number>(0);
+
+  // Active study / song
   const [rawSong, setRawSong] = useState<PlayableSong>(ACADEMIC_CURRICULUM[0].song);
   const [activeLessonId, setActiveLessonId] = useState<string | null>(ACADEMIC_CURRICULUM[0].id);
   const [simTelemetry, setSimTelemetry] = useState<{
@@ -34,12 +50,39 @@ export const App: React.FC = () => {
     lastFeedback?: string;
   }>({ hits: 0, mistakes: 0, accuracy: 100 });
 
+  const dragStartXRef = useRef(0);
+  const dragStartWidthRef = useRef(390);
+
   useEffect(() => {
     const unsub = audioInputManager.subscribe(setAudioState);
     return () => {
       unsub();
     };
   }, []);
+
+  // Resizable right Agent sidebar drag logic
+  useEffect(() => {
+    if (!isDraggingAgent) return;
+    document.body.classList.add('resizing-panels');
+
+    const onPointerMove = (e: PointerEvent) => {
+      const deltaX = dragStartXRef.current - e.clientX;
+      const next = Math.max(310, Math.min(620, dragStartWidthRef.current + deltaX));
+      setAgentWidth(next);
+    };
+
+    const onPointerUp = () => {
+      setIsDraggingAgent(false);
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    return () => {
+      document.body.classList.remove('resizing-panels');
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+    };
+  }, [isDraggingAgent]);
 
   const tuning = BASS_TUNINGS[store.preferences.tuningId] ?? BASS_TUNINGS['4-standard'];
 
@@ -91,6 +134,18 @@ export const App: React.FC = () => {
     []
   );
 
+  const handleSelectLessonFromSidebar = useCallback((lesson: AcademicLesson) => {
+    setRawSong(lesson.song);
+    setActiveLessonId(lesson.id);
+    setActiveTab((prev) => (prev === 'importer' ? 'simulator' : prev));
+  }, []);
+
+  const handleSelectPresetFromSidebar = useCallback((song: PlayableSong) => {
+    setRawSong(song);
+    setActiveLessonId(null);
+    setActiveTab('simulator');
+  }, []);
+
   const handleStartLesson = useCallback(
     (lesson: AcademicLesson, destination: 'simulator' | 'minigame') => {
       setRawSong(lesson.song);
@@ -128,6 +183,11 @@ export const App: React.FC = () => {
     [activeLessonId]
   );
 
+  const handleOpenAIConfig = useCallback(() => {
+    setAgentOpen(true);
+    setOpenConfigSignal((n) => n + 1);
+  }, []);
+
   const completedLessonsCount = useMemo(
     () => ACADEMIC_CURRICULUM.filter((l) => store.lessons[l.id]?.completed).length,
     [store.lessons]
@@ -156,69 +216,131 @@ export const App: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-stone-950 text-stone-100 flex flex-col">
-      <AudioHeader
+    <div className="h-screen w-screen overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_26px] bg-stone-950 text-stone-100">
+      {/* Top Desktop Titlebar + Collapsible Ribbon */}
+      <DesktopRibbon
         activeTab={activeTab}
         onSelectTab={setActiveTab}
+        songTitle={adaptedSong.title}
+        songBpm={adaptedSong.bpm}
         tuningId={store.preferences.tuningId}
         onChangeTuning={handleChangeTuning}
         audioState={audioState}
         octaveTolerant={store.preferences.octaveTolerant}
         onToggleOctaveTolerant={handleToggleOctaveTolerant}
+        orientation={store.preferences.orientation}
+        onToggleOrientation={handleToggleOrientation}
+        showNoteNames={store.preferences.showNoteNames}
+        onToggleShowNoteNames={handleToggleShowNoteNames}
+        leftOpen={leftOpen}
+        onToggleLeft={() => setLeftOpen((o) => !o)}
+        agentOpen={agentOpen}
+        onToggleAgent={() => setAgentOpen((o) => !o)}
+        onOpenAIConfig={handleOpenAIConfig}
+        aiConfigured={isAIConfigured(aiConfig)}
+        ribbonCollapsed={ribbonCollapsed}
+        onToggleRibbonCollapsed={() => setRibbonCollapsed((c) => !c)}
       />
 
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-4 sm:px-5 sm:py-5">
-        {activeTab === 'simulator' && (
-          <SimulatorView
-            song={adaptedSong}
-            tuning={tuning}
-            orientation={store.preferences.orientation}
-            onToggleOrientation={handleToggleOrientation}
-            showNoteNames={store.preferences.showNoteNames}
-            onToggleShowNoteNames={handleToggleShowNoteNames}
-            audioState={audioState}
-            octaveTolerant={store.preferences.octaveTolerant}
-            activeLessonMeta={activeLessonMeta}
-            onLaunchMinigame={() => setActiveTab('minigame')}
-            onOpenImporter={() => setActiveTab('importer')}
-            onPracticeCompleted={handlePracticeCompleted}
-            onTelemetryChange={setSimTelemetry}
+      {/* Desktop Body: Left Explorer + Center Workspace + Resizable Right AI Agent */}
+      <div className="flex min-h-0 overflow-hidden">
+        <LibrarySidebar
+          isOpen={leftOpen}
+          onClose={() => setLeftOpen(false)}
+          tuning={tuning}
+          store={store}
+          activeLessonId={activeLessonId}
+          activeSongTitle={adaptedSong.title}
+          onSelectLesson={handleSelectLessonFromSidebar}
+          onSelectPresetSong={handleSelectPresetFromSidebar}
+        />
+
+        {/* Independently Scrollable Center Workspace */}
+        <main className="min-w-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4">
+          <div className="mx-auto max-w-[1320px]">
+            {activeTab === 'simulator' && (
+              <SimulatorView
+                song={adaptedSong}
+                tuning={tuning}
+                orientation={store.preferences.orientation}
+                onToggleOrientation={handleToggleOrientation}
+                showNoteNames={store.preferences.showNoteNames}
+                onToggleShowNoteNames={handleToggleShowNoteNames}
+                audioState={audioState}
+                octaveTolerant={store.preferences.octaveTolerant}
+                activeLessonMeta={activeLessonMeta}
+                onLaunchMinigame={() => setActiveTab('minigame')}
+                onOpenImporter={() => setActiveTab('importer')}
+                onPracticeCompleted={handlePracticeCompleted}
+                onTelemetryChange={setSimTelemetry}
+              />
+            )}
+
+            {activeTab === 'importer' && (
+              <SongImporterView tuning={tuning} onLoadSong={handleLoadImportedSong} />
+            )}
+
+            {activeTab === 'minigame' && (
+              <BassHeroGame
+                song={adaptedSong}
+                tuning={tuning}
+                audioState={audioState}
+                octaveTolerant={store.preferences.octaveTolerant}
+                onSelectSong={handleSelectLessonSongFromGame}
+                onBackToSimulator={() => setActiveTab('simulator')}
+                onGameFinished={handleGameFinished}
+              />
+            )}
+
+            {activeTab === 'academy' && (
+              <AcademyView
+                tuning={tuning}
+                store={store}
+                activeLessonId={activeLessonId}
+                onStartLesson={handleStartLesson}
+              />
+            )}
+          </div>
+        </main>
+
+        {/* Resizable Vertical Divider for Right AI Sidebar */}
+        {agentOpen && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            title="Arraste para redimensionar o painel do Professor IA"
+            onPointerDown={(e) => {
+              dragStartXRef.current = e.clientX;
+              dragStartWidthRef.current = agentWidth;
+              setIsDraggingAgent(true);
+            }}
+            className={`hidden lg:block desktop-resizer ${isDraggingAgent ? 'dragging' : ''}`}
           />
         )}
 
-        {activeTab === 'importer' && (
-          <SongImporterView tuning={tuning} onLoadSong={handleLoadImportedSong} />
-        )}
+        <AgentSidebar
+          isOpen={agentOpen}
+          width={agentWidth}
+          onClose={() => setAgentOpen(false)}
+          openConfigSignal={openConfigSignal}
+          tuning={tuning}
+          telemetry={teacherTelemetry}
+          onLoadExercise={handleLoadImportedSong}
+          onConfigChanged={setAiConfig}
+        />
+      </div>
 
-        {activeTab === 'minigame' && (
-          <BassHeroGame
-            song={adaptedSong}
-            tuning={tuning}
-            audioState={audioState}
-            octaveTolerant={store.preferences.octaveTolerant}
-            onSelectSong={handleSelectLessonSongFromGame}
-            onBackToSimulator={() => setActiveTab('simulator')}
-            onGameFinished={handleGameFinished}
-          />
-        )}
-
-        {activeTab === 'academy' && (
-          <AcademyView
-            tuning={tuning}
-            store={store}
-            activeLessonId={activeLessonId}
-            onStartLesson={handleStartLesson}
-          />
-        )}
-
-        {activeTab === 'teacher' && (
-          <AITeacherView
-            tuning={tuning}
-            telemetry={teacherTelemetry}
-            onLoadExercise={handleLoadImportedSong}
-          />
-        )}
-      </main>
+      {/* Bottom 26px Desktop Status Bar */}
+      <DesktopStatusBar
+        audioState={audioState}
+        tuning={tuning}
+        songTitle={adaptedSong.title}
+        songBpm={adaptedSong.bpm}
+        completedLessons={completedLessonsCount}
+        totalLessons={ACADEMIC_CURRICULUM.length}
+        aiConfig={aiConfig}
+        onOpenAIConfig={handleOpenAIConfig}
+      />
     </div>
   );
 };
