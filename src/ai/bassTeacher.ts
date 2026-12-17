@@ -1,0 +1,184 @@
+import { generateBasslineFromChords, parseCifraText } from '../music/cifraParser';
+import { parseAsciiTab } from '../music/tabParser';
+import { BasslineStyle, BassTuning, PlayableSong } from '../music/types';
+
+export interface PracticeTelemetry {
+  activeTab: string;
+  songTitle: string;
+  songSource: string;
+  bpm: number;
+  tuningName: string;
+  stringCount: 4 | 5 | 6;
+  currentNoteLabel?: string;
+  hits: number;
+  mistakes: number;
+  accuracy: number;
+  lastFeedback?: string;
+  detectedNote?: string;
+  completedLessonsCount: number;
+  totalLessonsCount: number;
+}
+
+export interface GeneratedBassExercise {
+  id: string;
+  title: string;
+  kind: 'cifra' | 'tab';
+  song: PlayableSong;
+  rawText: string;
+}
+
+export function buildBassTeacherSystemPrompt(telemetry: PracticeTelemetry): string {
+  return `Você é o Professor Virtual do BassLab Studio: um contrabaixista acadêmico e de palco, especialista em didática do contrabaixo elétrico (4, 5 e 6 cordas), teoria aplicada, leitura, técnica de mão direita (pizzicato i-m, palheta, slap/pop, abafamento) e esquerda (digitação 1-2-3-4 / Simandl), Walking Bass, Jazz, Rock, Worship, Funk e ritmos brasileiros (Bossa Nova, Samba, Baião, Xote, Samba-Rock, Choro).
+
+Responda sempre em português do Brasil, de forma clara, objetiva, encorajadora e prática.
+
+CONTEXTO EM TEMPO REAL DO ALUNO NO APP:
+- Afinação atual: ${telemetry.tuningName} (${telemetry.stringCount} cordas)
+- Aba ativa: ${telemetry.activeTab}
+- Música / Lição carregada: "${telemetry.songTitle}" (origem: ${telemetry.songSource}, ${telemetry.bpm} BPM)
+- Nota-alvo atual: ${telemetry.currentNoteLabel ?? 'Nenhuma selecionada'}
+- Última nota ouvida pelo microfone/interface: ${telemetry.detectedNote ?? 'Sem captação no momento'}
+- Desempenho na sessão: ${telemetry.hits} acertos, ${telemetry.mistakes} erros (precisão: ${telemetry.accuracy}%)
+- Último retorno do simulador: ${telemetry.lastFeedback ?? 'Ainda sem avaliação'}
+- Progresso na Academia: ${telemetry.completedLessonsCount} de ${telemetry.totalLessonsCount} lições concluídas
+
+GERAÇÃO DE EXERCÍCIOS INTERATIVOS (IMPORTANTE):
+Sempre que o aluno pedir um exercício, groove, progressão cifrada, linha de baixo ou música de treino, além da explicação didática inclua UM bloco de código executável no formato abaixo para que o BassLab Studio crie automaticamente os botões "Estudar no Simulador" e "Jogar no Minigame":
+
+Opção A — Para progressão de cifras (o BassLab gera automaticamente as posições no braço):
+\`\`\`basslab-cifra
+{
+  "title": "Nome curto do estudo",
+  "bpm": 100,
+  "style": "root-fifth",
+  "beatsPerChord": 4,
+  "cifraText": "[Groove]\\nG   D/F#   Em7   C9"
+}
+\`\`\`
+Valores aceitos em "style": "roots", "root-fifth", "arpeggio", "walking", "brazilian-bossa", "brazilian-samba".
+
+Opção B — Para linha exata nota a nota em tablatura ASCII (use exatamente 4, 5 ou 6 linhas de corda):
+\`\`\`basslab-tab
+{
+  "title": "Nome curto do riff",
+  "bpm": 96,
+  "beatsPerColumn": 0.5,
+  "tabText": "G|----------------|\\nD|----5h7-5-------|\\nA|--7-------7-5---|\\nE|0-------------7-|"
+}
+\`\`\`
+
+Mantenha o JSON estritamente válido dentro do bloco quando gerar exercícios.`;
+}
+
+const VALID_STYLES = new Set<BasslineStyle>([
+  'roots',
+  'root-fifth',
+  'arpeggio',
+  'walking',
+  'brazilian-bossa',
+  'brazilian-samba',
+]);
+
+export function extractGeneratedExercises(
+  markdownText: string,
+  tuning: BassTuning
+): GeneratedBassExercise[] {
+  const results: GeneratedBassExercise[] = [];
+  const blockRe = /```(basslab-cifra|basslab-tab)\s*([\s\S]*?)```/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = blockRe.exec(markdownText)) !== null) {
+    const kindTag = match[1].toLowerCase();
+    const rawJson = match[2].trim();
+
+    try {
+      const payload = JSON.parse(rawJson) as Record<string, unknown>;
+
+      if (kindTag === 'basslab-cifra') {
+        const cifraText = typeof payload.cifraText === 'string' ? payload.cifraText : '';
+        if (!cifraText.trim()) continue;
+        const beatsPerChord =
+          typeof payload.beatsPerChord === 'number' && payload.beatsPerChord > 0
+            ? payload.beatsPerChord
+            : 4;
+        const parsed = parseCifraText(cifraText, beatsPerChord);
+        if (parsed.chords.length === 0) continue;
+
+        const styleRaw = typeof payload.style === 'string' ? payload.style : 'root-fifth';
+        const style: BasslineStyle = VALID_STYLES.has(styleRaw as BasslineStyle)
+          ? (styleRaw as BasslineStyle)
+          : 'root-fifth';
+        const bpm =
+          typeof payload.bpm === 'number' ? Math.max(45, Math.min(220, payload.bpm)) : 100;
+        const title =
+          typeof payload.title === 'string' && payload.title.trim()
+            ? payload.title.trim()
+            : 'Estudo do Professor IA';
+
+        const song = generateBasslineFromChords(parsed, {
+          title,
+          artist: 'Professor IA • BassLab',
+          style,
+          bpm,
+          beatsPerChord,
+          tuning,
+          region: 'low',
+        });
+
+        results.push({
+          id: `ai-ex-${results.length}-${song.id}`,
+          title,
+          kind: 'cifra',
+          song,
+          rawText: cifraText,
+        });
+      } else if (kindTag === 'basslab-tab') {
+        const tabText = typeof payload.tabText === 'string' ? payload.tabText : '';
+        if (!tabText.trim()) continue;
+        const bpm =
+          typeof payload.bpm === 'number' ? Math.max(45, Math.min(220, payload.bpm)) : 96;
+        const beatsPerColumn =
+          typeof payload.beatsPerColumn === 'number' && payload.beatsPerColumn > 0
+            ? payload.beatsPerColumn
+            : 0.5;
+        const title =
+          typeof payload.title === 'string' && payload.title.trim()
+            ? payload.title.trim()
+            : 'Riff do Professor IA';
+
+        const song = parseAsciiTab(tabText, {
+          title,
+          bpm,
+          beatsPerColumn,
+          tuning,
+        });
+        if (song.notes.length === 0) continue;
+
+        results.push({
+          id: `ai-ex-${results.length}-${song.id}`,
+          title,
+          kind: 'tab',
+          song,
+          rawText: tabText,
+        });
+      }
+    } catch {
+      // Skip malformed blocks gracefully
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Strips fenced basslab-* JSON blocks and markdown formatting so browser TTS
+ * reads natural Portuguese feedback aloud without reading raw code.
+ */
+export function stripExerciseBlocksForSpeech(markdownText: string): string {
+  return markdownText
+    .replace(/```(basslab-cifra|basslab-tab)[\s\S]*?```/gi, ' Criei um exercício interativo logo abaixo para você praticar no Simulador ou no Minigame. ')
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/[*_`#>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}

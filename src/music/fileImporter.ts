@@ -1,5 +1,6 @@
 import { Midi } from '@tonejs/midi';
 import { optimizeBassFingering } from './fingering';
+import { detectChordsFromMidiTracks } from './midiChordDetector';
 import { clampMidiToTuning, MAX_FRET } from './tuning';
 import { BassTuning, NoteTechnique, PlayableSong, SongNote } from './types';
 
@@ -68,6 +69,17 @@ function parseMidiFileBuffer(buffer: ArrayBuffer, fileName: string): ParsedMusic
 
   const title = midi.name?.trim() || fileName.replace(/\.(mid|midi)$/i, '');
 
+  const harmonicTracks = midi.tracks.map((tr) => ({
+    isPercussion:
+      tr.channel === 9 || /drum|perc/i.test(tr.instrument?.family ?? '') || /drum|perc/i.test(tr.name ?? ''),
+    notes: tr.notes.map((n) => ({
+      midi: n.midi,
+      startBeat: n.ticks / ppq,
+      durationBeats: Math.max(0.125, n.durationTicks / ppq),
+    })),
+  }));
+  const detectedChords = detectChordsFromMidiTracks(harmonicTracks, timeSignature[0]);
+
   return {
     fileName,
     format: 'midi',
@@ -81,16 +93,27 @@ function parseMidiFileBuffer(buffer: ArrayBuffer, fileName: string): ParsedMusic
       const clampedMidis = sorted.map((n) => clampMidiToTuning(n.midi, tuning));
       const positions = optimizeBassFingering(clampedMidis, tuning, 'low');
 
+      let lastLabeledChordIdx = -1;
       const notes: SongNote[] = sorted.map((n, idx) => {
         const pos = positions[idx];
+        const startBeat = n.ticks / ppq;
+        const chIdx = detectedChords.findIndex(
+          (c) => startBeat >= c.startBeat && startBeat < c.startBeat + c.durationBeats
+        );
+        let chordLabel: string | undefined;
+        if (chIdx !== -1 && chIdx !== lastLabeledChordIdx) {
+          lastLabeledChordIdx = chIdx;
+          chordLabel = detectedChords[chIdx].symbol;
+        }
         return {
           id: `midi-${idx}`,
           midi: pos.midi,
           stringIndex: pos.stringIndex,
           fret: pos.fret,
           finger: pos.finger,
-          startBeat: n.ticks / ppq,
+          startBeat,
           durationBeats: Math.max(0.125, n.durationTicks / ppq),
+          chordLabel,
           technique: 'normal',
         };
       });
@@ -104,6 +127,7 @@ function parseMidiFileBuffer(buffer: ArrayBuffer, fileName: string): ParsedMusic
         timeSignature,
         stringCount: tuning.stringCount,
         notes,
+        chords: detectedChords,
       };
     },
   };

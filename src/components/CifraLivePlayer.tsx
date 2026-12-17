@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { bassSynth } from '../audio/bassSynth';
 import { ParsedCifraLine, ParsedCifraResult } from '../music/cifraParser';
+import { buildParsedCifraFromChords } from '../music/midiChordDetector';
 import { midiToNoteName, midiToPtNoteName } from '../music/tuning';
 import { BassTuning, PlayableSong } from '../music/types';
 import { Fretboard } from './Fretboard';
@@ -48,6 +49,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
   const [autoScroll, setAutoScroll] = useState(true);
   const [showMiniFretboard, setShowMiniFretboard] = useState(false);
   const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
+  const [fileViewMode, setFileViewMode] = useState<'chords' | 'notes'>('chords');
 
   const [currentBeat, setCurrentBeat] = useState(0);
   const [activeNoteIdx, setActiveNoteIdx] = useState(0);
@@ -75,7 +77,18 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const chords = song.chords ?? [];
-  const hasCifraLines = song.source === 'cifra' && Boolean(parsedCifra && parsedCifra.lines.length > 0);
+
+  const effectiveParsedCifra = useMemo(() => {
+    if (song.source === 'cifra' && parsedCifra && parsedCifra.lines.length > 0) {
+      return parsedCifra;
+    }
+    if (chords.length > 0 && fileViewMode === 'chords') {
+      return buildParsedCifraFromChords(chords);
+    }
+    return null;
+  }, [song.source, parsedCifra, chords, fileViewMode]);
+
+  const hasCifraLines = Boolean(effectiveParsedCifra && effectiveParsedCifra.lines.length > 0);
 
   const totalBeats = useMemo(() => {
     const lastNoteEnd =
@@ -236,12 +249,12 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
 
   // Active cifra line calculation for highlighting & auto-scroll
   const activeLineId = useMemo(() => {
-    if (!hasCifraLines || !parsedCifra) return null;
-    const found = parsedCifra.lines.find(
+    if (!hasCifraLines || !effectiveParsedCifra) return null;
+    const found = effectiveParsedCifra.lines.find(
       (ln) => ln.type === 'chord-lyric' && currentBeat >= ln.startBeat && currentBeat < ln.endBeat
     );
     return found?.id ?? null;
-  }, [hasCifraLines, parsedCifra, currentBeat]);
+  }, [hasCifraLines, effectiveParsedCifra, currentBeat]);
 
   useEffect(() => {
     if (!autoScroll || !isPlaying || !viewportRef.current) return;
@@ -493,6 +506,29 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
           <Guitar className="h-3.5 w-3.5" />
           Braço ao Vivo
         </button>
+
+        {song.source !== 'cifra' && chords.length > 0 && (
+          <div className="flex rounded-lg border border-stone-700 bg-stone-950 p-0.5">
+            <button
+              type="button"
+              onClick={() => setFileViewMode('chords')}
+              className={`rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer ${
+                fileViewMode === 'chords' ? 'bg-amber-500 text-stone-950 font-bold' : 'text-stone-300'
+              }`}
+            >
+              Cifras Detectadas
+            </button>
+            <button
+              type="button"
+              onClick={() => setFileViewMode('notes')}
+              className={`rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer ${
+                fileViewMode === 'notes' ? 'bg-amber-500 text-stone-950 font-bold' : 'text-stone-300'
+              }`}
+            >
+              Notas
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Live Chord + Beat + Fret Indicator Strip */}
@@ -584,9 +620,9 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
           stageMode ? 'max-h-[480px]' : 'max-h-[340px]'
         }`}
       >
-        {hasCifraLines && parsedCifra ? (
+        {hasCifraLines && effectiveParsedCifra ? (
           <div className="space-y-3">
-            {parsedCifra.lines.map((line) => {
+            {effectiveParsedCifra.lines.map((line) => {
               if (line.type === 'section') {
                 return (
                   <div key={line.id} className="pt-2 first:pt-0">

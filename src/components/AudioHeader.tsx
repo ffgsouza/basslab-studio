@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Activity,
   BookOpen,
+  Bot,
   Gamepad2,
   Guitar,
   Mic,
@@ -16,7 +17,7 @@ import { bassSynth } from '../audio/bassSynth';
 import { BASS_TUNINGS } from '../music/tuning';
 import { BassConfigId } from '../music/types';
 
-export type AppTab = 'simulator' | 'importer' | 'minigame' | 'academy';
+export type AppTab = 'simulator' | 'importer' | 'minigame' | 'academy' | 'teacher';
 
 interface AudioHeaderProps {
   activeTab: AppTab;
@@ -63,6 +64,7 @@ export const AudioHeader: React.FC<AudioHeaderProps> = ({
     { id: 'importer', label: 'Músicas & Cifras', icon: <Music2 className="h-4 w-4" /> },
     { id: 'minigame', label: 'Minigame', icon: <Gamepad2 className="h-4 w-4" /> },
     { id: 'academy', label: 'Academia', icon: <BookOpen className="h-4 w-4" /> },
+    { id: 'teacher', label: 'Professor IA', icon: <Bot className="h-4 w-4" /> },
   ];
 
   return (

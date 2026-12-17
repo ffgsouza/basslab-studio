@@ -28,6 +28,7 @@ const LEVELS: CurriculumLevel[] = [
   'Intermediário',
   'Brasileiro & Groove',
   'Avançado',
+  'Ritmos & Repertório',
 ];
 
 export const AcademyView: React.FC<AcademyViewProps> = ({

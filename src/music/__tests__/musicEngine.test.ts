@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ACADEMIC_CURRICULUM } from '../../curriculum/academicCurriculum';
 import { generateBasslineFromChords, parseCifraText } from '../cifraParser';
 import { optimizeBassFingering, remapSongToTuning } from '../fingering';
+import { buildParsedCifraFromChords, detectChordsFromMidiTracks } from '../midiChordDetector';
 import { getScaleById, mapScaleToFretboard } from '../scales';
 import { parseAsciiTab } from '../tabParser';
 import { BASS_TUNINGS, midiToFreq, midiToNoteName, noteNameToPitchClass } from '../tuning';
@@ -135,17 +136,57 @@ E|0---------12-|`;
     });
   });
 
-  it('validates all 20 academic curriculum lessons have playable notes', () => {
-    expect(ACADEMIC_CURRICULUM).toHaveLength(20);
+  it('validates all 30 academic curriculum lessons have playable notes', () => {
+    expect(ACADEMIC_CURRICULUM).toHaveLength(30);
     for (const lesson of ACADEMIC_CURRICULUM) {
       expect(lesson.song.notes.length).toBeGreaterThanOrEqual(8);
       for (const n of lesson.song.notes) {
         expect(n.stringIndex).toBeGreaterThanOrEqual(0);
-        expect(n.stringIndex).toBeLessThan(4);
+        expect(n.stringIndex).toBeLessThan(lesson.song.stringCount);
         expect(n.fret).toBeGreaterThanOrEqual(0);
         expect(n.fret).toBeLessThanOrEqual(20);
         expect(n.startBeat).toBeGreaterThanOrEqual(0);
       }
     }
+  });
+
+  it('detects major, minor, dom7, and slash chords from multi-track MIDI notes', () => {
+    const chords = detectChordsFromMidiTracks(
+      [
+        {
+          isPercussion: true,
+          notes: [{ midi: 36, startBeat: 0, durationBeats: 1 }],
+        },
+        {
+          isPercussion: false,
+          notes: [
+            // Bar 1 (beats 0..4): G major (G2=43, B3=59, D4=62, G4=67)
+            { midi: 43, startBeat: 0, durationBeats: 4 },
+            { midi: 59, startBeat: 0, durationBeats: 4 },
+            { midi: 62, startBeat: 0, durationBeats: 4 },
+            { midi: 67, startBeat: 0, durationBeats: 4 },
+            // Bar 2 (beats 4..8): D/F# (F#2=42, D4=62, F#4=66, A4=69)
+            { midi: 42, startBeat: 4, durationBeats: 4 },
+            { midi: 62, startBeat: 4, durationBeats: 4 },
+            { midi: 66, startBeat: 4, durationBeats: 4 },
+            { midi: 69, startBeat: 4, durationBeats: 4 },
+            // Bar 3 (beats 8..12): Em (E2=40, B3=59, E4=64, G4=67)
+            { midi: 40, startBeat: 8, durationBeats: 4 },
+            { midi: 59, startBeat: 8, durationBeats: 4 },
+            { midi: 64, startBeat: 8, durationBeats: 4 },
+            { midi: 67, startBeat: 8, durationBeats: 4 },
+          ],
+        },
+      ],
+      4,
+      12
+    );
+
+    expect(chords.map((c) => c.symbol)).toEqual(['G', 'D/F#', 'Em']);
+    expect(chords[0].durationBeats).toBe(4);
+    expect(chords[1].bassPc).toBe(6);
+
+    const parsedView = buildParsedCifraFromChords(chords);
+    expect(parsedView.lines.some((l) => l.type === 'chord-lyric')).toBe(true);
   });
 });

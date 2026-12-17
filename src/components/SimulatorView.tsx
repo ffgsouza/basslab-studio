@@ -41,6 +41,13 @@ interface SimulatorViewProps {
   onLaunchMinigame: () => void;
   onOpenImporter: () => void;
   onPracticeCompleted?: (accuracy: number, score: number) => void;
+  onTelemetryChange?: (t: {
+    hits: number;
+    mistakes: number;
+    accuracy: number;
+    currentNoteLabel?: string;
+    lastFeedback?: string;
+  }) => void;
 }
 
 export const SimulatorView: React.FC<SimulatorViewProps> = ({
@@ -56,6 +63,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   onLaunchMinigame,
   onOpenImporter,
   onPracticeCompleted,
+  onTelemetryChange,
 }) => {
   const [mode, setMode] = useState<PracticeMode>('guided');
   const [maxFret, setMaxFret] = useState<15 | 20>(15);
@@ -398,6 +406,20 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
 
   const accuracy =
     hits + mistakes > 0 ? Math.round((hits / (hits + mistakes)) * 100) : 100;
+
+  useEffect(() => {
+    if (!onTelemetryChange) return;
+    const noteLabel = currentNote
+      ? `${midiToNoteName(currentNote.midi)} (Corda ${tuning.strings[currentNote.stringIndex]?.shortName} • Casa ${currentNote.fret})`
+      : undefined;
+    onTelemetryChange({
+      hits,
+      mistakes,
+      accuracy,
+      currentNoteLabel: noteLabel,
+      lastFeedback: feedbackMsg,
+    });
+  }, [hits, mistakes, accuracy, currentNote, tuning, feedbackMsg, onTelemetryChange]);
 
   return (
     <div className="space-y-4">

@@ -5,7 +5,8 @@ export type CurriculumLevel =
   | 'Iniciante'
   | 'Intermediário'
   | 'Brasileiro & Groove'
-  | 'Avançado';
+  | 'Avançado'
+  | 'Ritmos & Repertório';
 
 export interface AcademicLesson {
   id: string;
@@ -36,17 +37,19 @@ interface RawStep {
 }
 
 const STD4 = BASS_TUNINGS['4-standard'];
+const STD5 = BASS_TUNINGS['5-standard'];
 
 function buildLessonSong(
   id: string,
   title: string,
   bpm: number,
   timeSignature: [number, number],
-  steps: RawStep[]
+  steps: RawStep[],
+  tuning = STD4
 ): PlayableSong {
   let beat = 0;
   const notes: SongNote[] = steps.map((st, idx) => {
-    const str = STD4.strings[st.stringIndex] ?? STD4.strings[0];
+    const str = tuning.strings[st.stringIndex] ?? tuning.strings[0];
     const dur = st.dur ?? 1;
     const note: SongNote = {
       id: `${id}-n-${idx}`,
@@ -70,7 +73,7 @@ function buildLessonSong(
     source: 'lesson',
     bpm,
     timeSignature,
-    stringCount: 4,
+    stringCount: tuning.stringCount,
     notes,
   };
 }
@@ -811,5 +814,347 @@ export const ACADEMIC_CURRICULUM: AcademicLesson[] = [
       { stringIndex: 0, fret: 2, finger: 1, dur: 1.5 },
       { stringIndex: 0, fret: 0, finger: 0, chord: 'Em7', dur: 2 },
     ]),
+  },
+
+  // ===================== NÍVEL 5: RITMOS & REPERTÓRIO =====================
+  {
+    id: 'lesson-21',
+    number: 21,
+    level: 'Ritmos & Repertório',
+    category: 'Worship & Gospel',
+    title: 'Worship Moderno: Colcheias Pulsadas & Inversões',
+    subtitle: 'Sustentação dinâmica, palm-mute e progressão I–V/7–vi–IV',
+    referenceMethod: 'Prática de Banda & Worship Bass Contemporâneo',
+    objective: 'Conduzir uma balada worship em Sol Maior usando colcheias constantes, inversão D/F# e crescimento de dinâmica.',
+    theoryNotes:
+      'No Worship moderno (Hillsong, Elevation, Morada), o contrabaixo constrói a base junto com o bumbo: notas longas na entrada da música e colcheias firmes no refrão, conectando os acordes com inversões como D/F# e notas de passagem na subida.',
+    intervalFormula: 'G (R) -> D/F# (3ª no baixo) -> Em7 (R) -> C9 (R + 5ª)',
+    techniqueChecklist: [
+      'Mantenha o volume e ataque parelhos entre todas as colcheias.',
+      'Na transição G -> D/F# -> Em, use dedos 2 -> 1 -> corda solta.',
+    ],
+    scaleOverlay: { rootPc: 7, scaleId: 'major' },
+    song: buildLessonSong('lesson-21', 'Lição 21: Worship em Sol (G - D/F# - Em7 - C)', 76, [4, 4], [
+      { stringIndex: 0, fret: 3, finger: 2, chord: 'G', dur: 0.5 },
+      { stringIndex: 0, fret: 3, finger: 2, dur: 0.5 },
+      { stringIndex: 0, fret: 3, finger: 2, dur: 0.5 },
+      { stringIndex: 0, fret: 3, finger: 2, dur: 0.5 },
+      { stringIndex: 0, fret: 2, finger: 1, chord: 'D/F#', dur: 0.5 },
+      { stringIndex: 0, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 0, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 0, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 0, fret: 0, finger: 0, chord: 'Em7', dur: 0.5 },
+      { stringIndex: 0, fret: 0, finger: 0, dur: 0.5 },
+      { stringIndex: 1, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 1, fret: 0, finger: 0, dur: 0.5 },
+      { stringIndex: 1, fret: 3, finger: 2, chord: 'C9', dur: 0.5 },
+      { stringIndex: 1, fret: 3, finger: 2, dur: 0.5 },
+      { stringIndex: 1, fret: 5, finger: 4, chord: 'D', dur: 0.5 },
+      { stringIndex: 0, fret: 3, finger: 2, chord: 'G', dur: 1.5 },
+    ]),
+  },
+  {
+    id: 'lesson-22',
+    number: 22,
+    level: 'Ritmos & Repertório',
+    category: 'Reggae & Dub',
+    title: 'Reggae One Drop: Peso no Tempo 3 & Espaço',
+    subtitle: 'O groove clássico jamaicano de Aston "Family Man" Barrett',
+    referenceMethod: 'Reggae Bass Studies / Bob Marley & The Wailers',
+    objective: 'Dominar o balanço do Reggae deixando o tempo 1 respirar (ou entrando no "e" do 1) e cravando o grave com som abafado e pesado.',
+    theoryNotes:
+      'No Reggae One Drop, o bumbo e a caixa caem juntos no tempo 3. O contrabaixo cria o efeito hipnótico alternando notas graves longas e pausas limpas, usando tríades menores e sétimas com timbre fechado (grave encorpado).',
+    intervalFormula: 'Am7 -> Dm7 | Frases sincopadas com pausa no contratempo',
+    techniqueChecklist: [
+      'Toque próximo ao braço (neck pickup) para obter grave macio.',
+      'Corte exatamente a duração das notas abafando com as duas mãos.',
+    ],
+    scaleOverlay: { rootPc: 9, scaleId: 'natural-minor' },
+    song: buildLessonSong('lesson-22', 'Lição 22: Reggae One Drop em Lá Menor (Am7 - Dm7)', 78, [4, 4], [
+      { stringIndex: 0, fret: 5, finger: 1, chord: 'Am7', dur: 1 },
+      { stringIndex: 0, fret: 5, finger: 1, dur: 0.5 },
+      { stringIndex: 1, fret: 7, finger: 3, dur: 1 },
+      { stringIndex: 1, fret: 5, finger: 1, dur: 0.5 },
+      { stringIndex: 0, fret: 5, finger: 1, dur: 1 },
+      { stringIndex: 1, fret: 5, finger: 1, chord: 'Dm7', dur: 1 },
+      { stringIndex: 1, fret: 5, finger: 1, dur: 0.5 },
+      { stringIndex: 2, fret: 7, finger: 3, dur: 1 },
+      { stringIndex: 2, fret: 5, finger: 1, dur: 0.5 },
+      { stringIndex: 1, fret: 5, finger: 1, dur: 1 },
+      { stringIndex: 0, fret: 5, finger: 1, chord: 'Am7', dur: 2 },
+    ]),
+  },
+  {
+    id: 'lesson-23',
+    number: 23,
+    level: 'Ritmos & Repertório',
+    category: 'Música Brasileira',
+    title: 'Forró & Xote Nordestino: Baixo de Sanfona',
+    subtitle: 'Alternância tônica–quinta e condução binária dançante',
+    referenceMethod: 'Tradição Nordestina / Gonzagão & Falamansa',
+    objective: 'Executar a levada autêntica de Xote e Forró Pé-de-Serra alternando tônica, quinta abaixo/acima e aproximações diatônicas.',
+    theoryNotes:
+      'No Xote e no Forró, o contrabaixo emula os baixos da sanfona e da zabumba: a tônica marca o tempo 1 e a quinta justa (muitas vezes uma quarta abaixo, na corda mais grave!) responde no contratempo ou no tempo 2, criando o balanço característico.',
+    intervalFormula: 'A (R) -> E (5ª grave) -> D (R) -> A (5ª grave) -> E7',
+    techniqueChecklist: [
+      'Destaque o pulso firme da zabumba no tempo 1.',
+      'Alterne a 5ª na corda de cima (E solta) para dar peso extra.',
+    ],
+    scaleOverlay: { rootPc: 9, scaleId: 'mixolydian' },
+    song: buildLessonSong('lesson-23', 'Lição 23: Xote & Forró em Lá (A - D - E7)', 94, [2, 4], [
+      { stringIndex: 1, fret: 0, finger: 0, chord: 'A', dur: 0.75 },
+      { stringIndex: 0, fret: 0, finger: 0, dur: 0.25 },
+      { stringIndex: 1, fret: 0, finger: 0, dur: 0.5 },
+      { stringIndex: 0, fret: 0, finger: 0, dur: 0.5 },
+      { stringIndex: 1, fret: 5, finger: 2, chord: 'D', dur: 0.75 },
+      { stringIndex: 1, fret: 0, finger: 0, dur: 0.25 },
+      { stringIndex: 1, fret: 5, finger: 2, dur: 0.5 },
+      { stringIndex: 2, fret: 7, finger: 4, dur: 0.5 },
+      { stringIndex: 0, fret: 0, finger: 0, chord: 'E7', dur: 0.75 },
+      { stringIndex: 1, fret: 2, finger: 1, dur: 0.25 },
+      { stringIndex: 1, fret: 4, finger: 3, dur: 0.5 },
+      { stringIndex: 1, fret: 0, finger: 0, chord: 'A', dur: 1.5 },
+    ]),
+  },
+  {
+    id: 'lesson-24',
+    number: 24,
+    level: 'Ritmos & Repertório',
+    category: 'Música Popular Brasileira',
+    title: 'Sertanejo & Guarânia: Tônica, 5ª e Bordadura',
+    subtitle: 'Condução limpa com frases de ligação nos finais de compasso',
+    referenceMethod: 'Repertório Sertanejo / Country Bass Tradicional',
+    objective: 'Conectar acordes maiores e dominantes com segurança usando notas da escala como ponte no tempo 4.',
+    theoryNotes:
+      'No Sertanejo moderno e na Guarânia, o contrabaixo dá clareza harmônica absoluta: tônica no tempo 1, quinta no tempo 3 e pequenas frases escalares ("chamadas") ligando G para C e D7 de volta para G.',
+    intervalFormula: 'G -> (A - B) -> C -> (D) -> D7 -> G',
+    techniqueChecklist: [
+      'Mantenha o timbre definido e sem sobras entre cordas.',
+      'Execute as passagens escalares com o mesmo volume das tônicas.',
+    ],
+    scaleOverlay: { rootPc: 7, scaleId: 'major-pentatonic' },
+    song: buildLessonSong('lesson-24', 'Lição 24: Sertanejo em Sol (G - C - D7 - G)', 106, [4, 4], [
+      { stringIndex: 0, fret: 3, finger: 2, chord: 'G', dur: 1.5 },
+      { stringIndex: 1, fret: 5, finger: 4, dur: 0.5 },
+      { stringIndex: 0, fret: 3, finger: 2, dur: 1 },
+      { stringIndex: 1, fret: 0, finger: 0, dur: 0.5 },
+      { stringIndex: 1, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 1, fret: 3, finger: 2, chord: 'C', dur: 1.5 },
+      { stringIndex: 0, fret: 3, finger: 2, dur: 0.5 },
+      { stringIndex: 1, fret: 3, finger: 2, dur: 1 },
+      { stringIndex: 1, fret: 4, finger: 3, dur: 1 },
+      { stringIndex: 1, fret: 5, finger: 4, chord: 'D7', dur: 1.5 },
+      { stringIndex: 0, fret: 5, finger: 2, dur: 0.5 },
+      { stringIndex: 1, fret: 5, finger: 4, dur: 1 },
+      { stringIndex: 1, fret: 2, finger: 1, dur: 1 },
+      { stringIndex: 0, fret: 3, finger: 2, chord: 'G', dur: 2 },
+    ]),
+  },
+  {
+    id: 'lesson-25',
+    number: 25,
+    level: 'Ritmos & Repertório',
+    category: 'Soul & R&B',
+    title: 'Motown & Soul (Estilo James Jamerson)',
+    subtitle: 'Síncopa cantabile, cromatismo e notas de passagem em Dó',
+    referenceMethod: 'Standing in the Shadows of Motown — James Jamerson',
+    objective: 'Tocar uma linha melódica estilo Motown que sustenta o groove enquanto dialoga com o vocal.',
+    theoryNotes:
+      'James Jamerson revolucionou o baixo combinando técnica de contrabaixo acústico com o Precision Bass: uso intenso de terças, sextas, síncopas na última colcheia do compasso e cromatismos curtos que fazem a linha "cantar" sem perder o peso.',
+    intervalFormula: 'C (R-3-5-6) -> Am7 -> F -> G7',
+    techniqueChecklist: [
+      'Acentue levemente as síncopas antecipando a mudança de acorde.',
+      'Busque um som legato e encorpado.',
+    ],
+    scaleOverlay: { rootPc: 0, scaleId: 'major-pentatonic' },
+    song: buildLessonSong('lesson-25', 'Lição 25: Motown Groove em Dó (C - Am - F - G7)', 108, [4, 4], [
+      { stringIndex: 1, fret: 3, finger: 2, chord: 'C', dur: 1.5 },
+      { stringIndex: 2, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 2, fret: 5, finger: 4, dur: 1 },
+      { stringIndex: 3, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 1, fret: 0, finger: 0, chord: 'Am7', dur: 1.5 },
+      { stringIndex: 1, fret: 3, finger: 3, dur: 0.5 },
+      { stringIndex: 2, fret: 2, finger: 2, dur: 1 },
+      { stringIndex: 1, fret: 0, finger: 0, dur: 1 },
+      { stringIndex: 0, fret: 1, finger: 1, chord: 'F', dur: 1.5 },
+      { stringIndex: 1, fret: 0, finger: 0, dur: 0.5 },
+      { stringIndex: 1, fret: 3, finger: 3, dur: 1 },
+      { stringIndex: 0, fret: 3, finger: 2, chord: 'G7', dur: 1.5 },
+      { stringIndex: 1, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 1, fret: 5, finger: 4, dur: 1 },
+      { stringIndex: 1, fret: 3, finger: 2, chord: 'C', dur: 1 },
+    ]),
+  },
+  {
+    id: 'lesson-26',
+    number: 26,
+    level: 'Ritmos & Repertório',
+    category: 'Música Brasileira',
+    title: 'Samba-Rock & Swing Carioca',
+    subtitle: 'Fusão de samba com funk: oitavas e ghost notes em Mi menor',
+    referenceMethod: 'Jorge Ben / Trio Mocotó / Bebeto — Groove Brasileiro',
+    objective: 'Conduzir o balanço de Samba-Rock combinando síncopas de colcheia/semicolcheia com oitavas e sétima menor.',
+    theoryNotes:
+      'O Samba-Rock nasceu da mistura do samba paulista/carioca com a soul music americana. O segredo está em alternar a fundamental grave com a oitava e a 7ª menor, mantendo um staccato leve nas notas curtas.',
+    intervalFormula: 'Em7 (R - x - 8 - b7 - 5) -> A7',
+    techniqueChecklist: [
+      'Use notas fantasmas (ghost notes) para manter o relógio interno das semicolcheias.',
+      'Solte levemente o dedo da mão esquerda após a oitava para dar suingue.',
+    ],
+    scaleOverlay: { rootPc: 4, scaleId: 'dorian' },
+    song: buildLessonSong('lesson-26', 'Lição 26: Samba-Rock em Mi Menor (Em7 - A7)', 104, [4, 4], [
+      { stringIndex: 0, fret: 0, finger: 0, chord: 'Em7', dur: 0.75 },
+      { stringIndex: 2, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 0, fret: 0, finger: 1, dur: 0.25, tech: 'ghost' },
+      { stringIndex: 2, fret: 0, finger: 0, dur: 0.5 },
+      { stringIndex: 2, fret: 2, finger: 1, dur: 1 },
+      { stringIndex: 1, fret: 5, finger: 1, dur: 0.5 },
+      { stringIndex: 1, fret: 7, finger: 3, dur: 0.5 },
+      { stringIndex: 1, fret: 0, finger: 0, chord: 'A7', dur: 0.75 },
+      { stringIndex: 2, fret: 7, finger: 3, dur: 0.5 },
+      { stringIndex: 1, fret: 0, finger: 1, dur: 0.25, tech: 'ghost' },
+      { stringIndex: 2, fret: 5, finger: 1, dur: 0.5 },
+      { stringIndex: 2, fret: 7, finger: 3, dur: 1 },
+      { stringIndex: 1, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 0, fret: 3, finger: 2, dur: 0.5 },
+    ]),
+  },
+  {
+    id: 'lesson-27',
+    number: 27,
+    level: 'Ritmos & Repertório',
+    category: 'Rock & Punk',
+    title: 'Rock Clássico: Driving Eighth Notes',
+    subtitle: 'Resistência, precisão de palheta/dedos e progressão de poder',
+    referenceMethod: 'Hal Leonard Rock Bass / John Paul Jones & Steve Harris',
+    objective: 'Manter colcheias uniformes em andamento acelerado sobre progressão Em - C - D - Em com virada final.',
+    theoryNotes:
+      'No Rock, manter a máquina de colcheias cravada com o chimbal da bateria exige economia de movimento na mão direita (seja no pizzicato ou na palheta alternada). A consistência dinâmica importa mais do que tocar muitas notas.',
+    intervalFormula: 'Em -> C -> D -> Riff pentatônico final',
+    techniqueChecklist: [
+      'Não tencione o antebraço direito — use movimento curto nos dedos ou pulso.',
+      'Mantenha todas as colcheias com a mesma pressão e volume.',
+    ],
+    scaleOverlay: { rootPc: 4, scaleId: 'natural-minor' },
+    song: buildLessonSong('lesson-27', 'Lição 27: Driving Rock em Mi Menor (Em - C - D)', 128, [4, 4], [
+      { stringIndex: 0, fret: 0, finger: 0, chord: 'Em', dur: 0.5 },
+      { stringIndex: 0, fret: 0, finger: 0, dur: 0.5 },
+      { stringIndex: 0, fret: 0, finger: 0, dur: 0.5 },
+      { stringIndex: 0, fret: 0, finger: 0, dur: 0.5 },
+      { stringIndex: 1, fret: 3, finger: 2, chord: 'C', dur: 0.5 },
+      { stringIndex: 1, fret: 3, finger: 2, dur: 0.5 },
+      { stringIndex: 1, fret: 3, finger: 2, dur: 0.5 },
+      { stringIndex: 1, fret: 3, finger: 2, dur: 0.5 },
+      { stringIndex: 1, fret: 5, finger: 2, chord: 'D', dur: 0.5 },
+      { stringIndex: 1, fret: 5, finger: 2, dur: 0.5 },
+      { stringIndex: 1, fret: 5, finger: 2, dur: 0.5 },
+      { stringIndex: 1, fret: 5, finger: 2, dur: 0.5 },
+      { stringIndex: 1, fret: 7, finger: 3, chord: 'Em', dur: 0.5 },
+      { stringIndex: 1, fret: 5, finger: 1, dur: 0.5 },
+      { stringIndex: 0, fret: 3, finger: 2, dur: 0.5 },
+      { stringIndex: 0, fret: 0, finger: 0, dur: 1.5 },
+    ]),
+  },
+  {
+    id: 'lesson-28',
+    number: 28,
+    level: 'Ritmos & Repertório',
+    category: 'Hard Rock & Fusion',
+    title: 'Power Groove & Riff Sincopado em Ré Menor',
+    subtitle: 'Saltos de oitava, hammer-on e acentuação de riff moderno',
+    referenceMethod: 'Modern Rock & Fusion Bass Studies',
+    objective: 'Executar um riff enérgico em Ré Menor combinando corda D solta, saltos de oitava/7ª e ligaduras (hammer-on).',
+    theoryNotes:
+      'Riffs modernos de Rock e Fusion exploram a ressonância da corda solta como pedal grave, saltando rapidamente para a 7ª menor e a oitava na corda G para criar contraste entre peso e definição.',
+    intervalFormula: 'Dm7 pedal: R (D2) -> b7 (C) -> 8 (D3) -> b3 (F) -> 4 (G)',
+    techniqueChecklist: [
+      'Use o dedo 1 para prender C/G e o dedo 3 para o hammer-on em D/A.',
+      'Abafe a corda D solta logo antes das notas mais agudas se necessário.',
+    ],
+    scaleOverlay: { rootPc: 2, scaleId: 'minor-pentatonic' },
+    song: buildLessonSong('lesson-28', 'Lição 28: Power Riff em Ré Menor (Dm7)', 114, [4, 4], [
+      { stringIndex: 2, fret: 0, finger: 0, chord: 'Dm7', dur: 0.5 },
+      { stringIndex: 2, fret: 0, finger: 0, dur: 0.5 },
+      { stringIndex: 3, fret: 5, finger: 1, dur: 0.5 },
+      { stringIndex: 3, fret: 7, finger: 3, dur: 0.5, tech: 'hammer' },
+      { stringIndex: 2, fret: 0, finger: 0, dur: 0.5 },
+      { stringIndex: 3, fret: 5, finger: 1, dur: 0.5 },
+      { stringIndex: 2, fret: 3, finger: 1, dur: 0.5 },
+      { stringIndex: 2, fret: 5, finger: 3, dur: 0.5 },
+      { stringIndex: 1, fret: 5, finger: 2, chord: 'Dm7', dur: 0.75 },
+      { stringIndex: 1, fret: 3, finger: 1, dur: 0.75 },
+      { stringIndex: 1, fret: 0, finger: 0, dur: 0.5 },
+      { stringIndex: 2, fret: 0, finger: 0, dur: 2 },
+    ]),
+  },
+  {
+    id: 'lesson-29',
+    number: 29,
+    level: 'Ritmos & Repertório',
+    category: 'Música Brasileira',
+    title: 'Choro Brasileiro: A Baixaria no Contrabaixo',
+    subtitle: 'Contraponto melódico do violão de 7 cordas adaptado ao baixo',
+    referenceMethod: 'Dino 7 Cordas / Luizão Maia — Baixarias de Choro',
+    objective: 'Executar uma linha contrapontística (baixaria) conectando Am -> Dm -> E7 -> Am por graus conjuntos e inversões.',
+    theoryNotes:
+      'No Choro, o instrumento grave não fica estático: ele cria pequenas melodias descendentes e ascendentes ("baixarias") que respondem ao solista e preenchem os espaços harmônicos entre os acordes da cadência menor.',
+    intervalFormula: 'Am -> Am/G -> F#m7(b5) -> F7M -> E7 -> Am',
+    techniqueChecklist: [
+      'Toque com articulação clara e fraseado cantado.',
+      'Observe a linha cromática descendente A -> G -> F# -> F -> E.',
+    ],
+    scaleOverlay: { rootPc: 9, scaleId: 'harmonic-minor' },
+    song: buildLessonSong('lesson-29', 'Lição 29: Baixaria de Choro em Lá Menor', 88, [2, 4], [
+      { stringIndex: 1, fret: 0, finger: 0, chord: 'Am', dur: 0.5 },
+      { stringIndex: 2, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 2, fret: 5, finger: 4, dur: 0.5 },
+      { stringIndex: 3, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 0, fret: 3, finger: 2, chord: 'Am/G', dur: 0.5 },
+      { stringIndex: 1, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 0, fret: 2, finger: 1, chord: 'F#m7b5', dur: 0.5 },
+      { stringIndex: 0, fret: 1, finger: 1, chord: 'F7M', dur: 0.5 },
+      { stringIndex: 0, fret: 0, finger: 0, chord: 'E7', dur: 0.5 },
+      { stringIndex: 0, fret: 4, finger: 1, dur: 0.5 },
+      { stringIndex: 1, fret: 2, finger: 1, dur: 0.5 },
+      { stringIndex: 1, fret: 5, finger: 4, dur: 0.5 },
+      { stringIndex: 1, fret: 0, finger: 0, chord: 'Am', dur: 1.5 },
+    ]),
+  },
+  {
+    id: 'lesson-30',
+    number: 30,
+    level: 'Ritmos & Repertório',
+    category: 'Baixo de 5 Cordas',
+    title: 'Domínio da 5ª Corda (Si Grave B0) & Posição Central',
+    subtitle: 'Usando D1, C1 e B0 sem sair da região das casas 1–5',
+    referenceMethod: 'John Patitucci / Anthony Jackson — 5 & 6-String Bass Method',
+    objective: 'Integrar a corda Si grave (B0 = 30.9 Hz) para alcançar D1, C1 e B0 com peso sinfônico em baladas e gospel.',
+    theoryNotes:
+      'A grande vantagem do baixo de 5 cordas não é só tocar mais grave, mas poder tocar C1 (casa 1), D1 (casa 3) e Eb1 (casa 4) na corda B0 mantendo a mão na mesma posição (casa 1–5) sem precisar correr até a ponta do braço! Se você estiver usando 4 cordas no seletor, o BassLab adapta automaticamente uma oitava acima.',
+    intervalFormula: 'Corda B0: B0 (0) -> C1 (1) -> D1 (3) -> Eb1 (4) -> E1 (5 / solta)',
+    techniqueChecklist: [
+      'Apoie o polegar direito no captador e controle o abafamento da corda B0 com cuidado.',
+      'Selecione "5c Padrão" no topo para visualizar e ouvir o B0/C1/D1 reais.',
+    ],
+    scaleOverlay: { rootPc: 0, scaleId: 'major' },
+    song: buildLessonSong(
+      'lesson-30',
+      'Lição 30: Corda Si Grave (B0 - C1 - D1 - G1)',
+      82,
+      [4, 4],
+      [
+        { stringIndex: 0, fret: 1, finger: 1, chord: 'C', dur: 1 }, // C1 on B0
+        { stringIndex: 2, fret: 0, finger: 0, dur: 1 }, // A1
+        { stringIndex: 0, fret: 3, finger: 3, chord: 'D', dur: 1 }, // D1 on B0
+        { stringIndex: 2, fret: 2, finger: 2, dur: 1 }, // B1
+        { stringIndex: 0, fret: 0, finger: 0, chord: 'Bm7', dur: 1 }, // B0 open!
+        { stringIndex: 1, fret: 2, finger: 1, dur: 1 }, // F#1
+        { stringIndex: 1, fret: 0, finger: 0, chord: 'Em7', dur: 1 }, // E1
+        { stringIndex: 1, fret: 3, finger: 2, chord: 'G', dur: 1 }, // G1
+        { stringIndex: 0, fret: 1, finger: 1, chord: 'C', dur: 2 }, // C1
+        { stringIndex: 0, fret: 0, finger: 0, chord: 'G/B', dur: 2 }, // B0
+      ],
+      STD5
+    ),
   },
 ];

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AudioInputState, audioInputManager } from './audio/pitchDetector';
 import { AcademyView } from './components/AcademyView';
+import { AITeacherView } from './components/AITeacherView';
 import { AppTab, AudioHeader } from './components/AudioHeader';
 import { BassHeroGame } from './components/BassHeroGame';
 import { SimulatorView } from './components/SimulatorView';
@@ -25,6 +26,13 @@ export const App: React.FC = () => {
   // Default to Lesson 1 on first load so the user can immediately play & test
   const [rawSong, setRawSong] = useState<PlayableSong>(ACADEMIC_CURRICULUM[0].song);
   const [activeLessonId, setActiveLessonId] = useState<string | null>(ACADEMIC_CURRICULUM[0].id);
+  const [simTelemetry, setSimTelemetry] = useState<{
+    hits: number;
+    mistakes: number;
+    accuracy: number;
+    currentNoteLabel?: string;
+    lastFeedback?: string;
+  }>({ hits: 0, mistakes: 0, accuracy: 100 });
 
   useEffect(() => {
     const unsub = audioInputManager.subscribe(setAudioState);
@@ -120,6 +128,33 @@ export const App: React.FC = () => {
     [activeLessonId]
   );
 
+  const completedLessonsCount = useMemo(
+    () => ACADEMIC_CURRICULUM.filter((l) => store.lessons[l.id]?.completed).length,
+    [store.lessons]
+  );
+
+  const teacherTelemetry = useMemo(
+    () => ({
+      activeTab,
+      songTitle: adaptedSong.title,
+      songSource: adaptedSong.source,
+      bpm: adaptedSong.bpm,
+      tuningName: tuning.name,
+      stringCount: tuning.stringCount,
+      currentNoteLabel: simTelemetry.currentNoteLabel,
+      hits: simTelemetry.hits,
+      mistakes: simTelemetry.mistakes,
+      accuracy: simTelemetry.accuracy,
+      lastFeedback: simTelemetry.lastFeedback,
+      detectedNote: audioState.pitch
+        ? `${audioState.pitch.noteName} (${audioState.pitch.frequency.toFixed(1)} Hz)`
+        : undefined,
+      completedLessonsCount,
+      totalLessonsCount: ACADEMIC_CURRICULUM.length,
+    }),
+    [activeTab, adaptedSong, tuning, simTelemetry, audioState.pitch, completedLessonsCount]
+  );
+
   return (
     <div className="min-h-screen bg-stone-950 text-stone-100 flex flex-col">
       <AudioHeader
@@ -147,6 +182,7 @@ export const App: React.FC = () => {
             onLaunchMinigame={() => setActiveTab('minigame')}
             onOpenImporter={() => setActiveTab('importer')}
             onPracticeCompleted={handlePracticeCompleted}
+            onTelemetryChange={setSimTelemetry}
           />
         )}
 
@@ -172,6 +208,14 @@ export const App: React.FC = () => {
             store={store}
             activeLessonId={activeLessonId}
             onStartLesson={handleStartLesson}
+          />
+        )}
+
+        {activeTab === 'teacher' && (
+          <AITeacherView
+            tuning={tuning}
+            telemetry={teacherTelemetry}
+            onLoadExercise={handleLoadImportedSong}
           />
         )}
       </main>
