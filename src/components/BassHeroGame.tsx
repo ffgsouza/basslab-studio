@@ -12,10 +12,16 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { bassSynth } from '../audio/bassSynth';
+import {
+  drumMachine,
+  DrumPatternId,
+  recommendDrumPatternForSong,
+} from '../audio/drumMachine';
 import { AudioInputState, isPitchMatch } from '../audio/pitchDetector';
 import { ACADEMIC_CURRICULUM } from '../curriculum/academicCurriculum';
 import { midiToNoteName, midiToShortName } from '../music/tuning';
 import { BassTuning, PlayableSong, SongNote } from '../music/types';
+import { DrumLoopControl } from './DrumLoopControl';
 import { SpeedControl } from './SpeedControl';
 
 interface BassHeroGameProps {
@@ -63,6 +69,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
   const [speedMultiplier, setSpeedMultiplier] = useState(1.0);
   const [guideSynthOn, setGuideSynthOn] = useState(true);
   const [metronomeOn, setMetronomeOn] = useState(true);
+  const [drumsOn, setDrumsOn] = useState(true);
+  const [drumPattern, setDrumPattern] = useState<DrumPatternId>(() => recommendDrumPatternForSong(song));
   const [autoDemo, setAutoDemo] = useState(false);
 
   // HUD state
@@ -80,6 +88,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
   const lastFrameRef = useRef<number>(0);
   const noteStatesRef = useRef<NoteState[]>([]);
   const lastMetronomeBeatRef = useRef<number>(-999);
+  const lastDrumStepRef = useRef<number>(-1);
   const lastSynthIdxRef = useRef<number>(-1);
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
@@ -94,6 +103,10 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
   guideSynthRef.current = guideSynthOn;
   const metronomeRef = useRef(metronomeOn);
   metronomeRef.current = metronomeOn;
+  const drumsRef = useRef(drumsOn);
+  drumsRef.current = drumsOn;
+  const drumPatternRef = useRef(drumPattern);
+  drumPatternRef.current = drumPattern;
   const autoDemoRef = useRef(autoDemo);
   autoDemoRef.current = autoDemo;
   const octaveTolerantRef = useRef(octaveTolerant);
@@ -123,6 +136,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
       songBeatRef.current = -leadBeats;
       lastFrameRef.current = 0;
       lastMetronomeBeatRef.current = -leadBeats - 1;
+      lastDrumStepRef.current = -1;
       lastSynthIdxRef.current = -1;
       scoreRef.current = 0;
       comboRef.current = 0;
@@ -142,6 +156,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
   );
 
   useEffect(() => {
+    setDrumPattern(recommendDrumPatternForSong(song));
     resetGame(false);
   }, [song, tuning, resetGame]);
 
@@ -283,6 +298,15 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
           const tsNum = song.timeSignature[0] || 4;
           const mod = ((beatInt % tsNum) + tsNum) % tsNum;
           bassSynth.playMetronomeClick(mod === 0);
+        }
+
+        // 16th-note drum loop once music starts (beat >= 0)
+        if (currentBeat >= 0) {
+          const drumStep = Math.floor(currentBeat * 4);
+          if (drumsRef.current && drumStep > lastDrumStepRef.current) {
+            lastDrumStepRef.current = drumStep;
+            drumMachine.triggerStep(drumPatternRef.current, drumStep);
+          }
         }
 
         // Backing synth + Auto-Demo + Miss detection
@@ -663,16 +687,25 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
           </div>
         </div>
 
-        {/* Dedicated Live Speed Control Bar */}
+        {/* Dedicated Live Speed & Drum Loop Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-800 pt-2.5">
-          <SpeedControl
-            baseBpm={song.bpm}
-            speed={speedMultiplier}
-            onChange={setSpeedMultiplier}
-            compact
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <SpeedControl
+              baseBpm={song.bpm}
+              speed={speedMultiplier}
+              onChange={setSpeedMultiplier}
+              compact
+            />
+            <DrumLoopControl
+              enabled={drumsOn}
+              onToggle={() => setDrumsOn((d) => !d)}
+              patternId={drumPattern}
+              onChangePattern={setDrumPattern}
+              compact
+            />
+          </div>
           <span className="text-[11px] text-stone-400">
-            Você pode ajustar a velocidade ao vivo a qualquer momento (25% a 150%) sem perder sua pontuação.
+            Ajuste velocidade (25%–150%) e bateria ao vivo sem perder a pontuação.
           </span>
         </div>
       </div>

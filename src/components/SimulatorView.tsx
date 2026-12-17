@@ -15,10 +15,17 @@ import {
   XCircle,
 } from 'lucide-react';
 import { bassSynth } from '../audio/bassSynth';
+import {
+  DRUM_PATTERNS,
+  drumMachine,
+  DrumPatternId,
+  recommendDrumPatternForSong,
+} from '../audio/drumMachine';
 import { AudioInputState, isPitchMatch } from '../audio/pitchDetector';
 import { getScaleById, mapScaleToFretboard, SCALES_AND_ARPEGGIOS } from '../music/scales';
 import { midiToNoteName, midiToPtNoteName, PITCH_CLASS_LABELS } from '../music/tuning';
 import { BassTuning, PlayableSong } from '../music/types';
+import { DrumLoopControl } from './DrumLoopControl';
 import { Fretboard } from './Fretboard';
 import { SpeedControl } from './SpeedControl';
 
@@ -80,6 +87,16 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   const [loopOn, setLoopOn] = useState(false);
   const [metronomeOn, setMetronomeOn] = useState(true);
   const [playBackingNote, setPlayBackingNote] = useState(true);
+  const [drumsOn, setDrumsOn] = useState(true);
+  const [drumPattern, setDrumPattern] = useState<DrumPatternId>(() => recommendDrumPatternForSong(song));
+  const [drumVolume, setDrumVolume] = useState(drumMachine.getVolume());
+
+  // Free Jam standalone drum looper state
+  const [freeJamPlaying, setFreeJamPlaying] = useState(false);
+  const [freeBpm, setFreeBpm] = useState(96);
+  const [freeSpeed, setFreeSpeed] = useState(1.0);
+  const [freeBeatPulse, setFreeBeatPulse] = useState(0);
+
   const [autoPluck, setAutoPluck] = useState<{
     stringIndex: number;
     fret: number;
@@ -105,6 +122,14 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   metronomeRef.current = metronomeOn;
   const playBackingRef = useRef(playBackingNote);
   playBackingRef.current = playBackingNote;
+  const drumsRef = useRef(drumsOn);
+  drumsRef.current = drumsOn;
+  const drumPatternRef = useRef(drumPattern);
+  drumPatternRef.current = drumPattern;
+  const freeBpmRef = useRef(freeBpm);
+  freeBpmRef.current = freeBpm;
+  const freeSpeedRef = useRef(freeSpeed);
+  freeSpeedRef.current = freeSpeed;
   const audioStateRef = useRef(audioState);
   audioStateRef.current = audioState;
   const octaveTolerantRef = useRef(octaveTolerant);
@@ -130,10 +155,23 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     setMistakes(0);
     setFinished(false);
     setAutoPluck(null);
+    setDrumPattern(recommendDrumPatternForSong(song));
     playheadBeatRef.current = 0;
     setValidationStatus('idle');
     setFeedbackMsg('Toque a nota destacada no seu baixo, clique no braço ou aperte Reproduzir.');
   }, [song]);
+
+  // Stop free jam loop if leaving free mode
+  useEffect(() => {
+    if (mode !== 'free' && freeJamPlaying) {
+      setFreeJamPlaying(false);
+    }
+  }, [mode, freeJamPlaying]);
+
+  const handleChangeDrumVolume = useCallback((vol: number) => {
+    setDrumVolume(vol);
+    drumMachine.setVolume(vol);
+  }, []);
 
   // Sync lesson scale overlay when switching lessons
   useEffect(() => {
@@ -245,6 +283,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     playheadBeatRef.current = startBeat;
     let lastTriggeredIdx = currentIndex - 1;
     let lastMetronomeBeat = Math.floor(startBeat) - 1;
+    let lastDrumStep = Math.floor(startBeat * 4) - 1;
     let lastFrameMs = performance.now();
     let raf = 0;
 
@@ -262,6 +301,13 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         lastMetronomeBeat = intBeat;
         const beatInBar = intBeat % (song.timeSignature[0] || 4);
         bassSynth.playMetronomeClick(beatInBar === 0);
+      }
+
+      // 16th-note drum machine loop
+      const drumStep = Math.floor(currentBeat * 4);
+      if (drumsRef.current && drumStep > lastDrumStep) {
+        lastDrumStep = drumStep;
+        drumMachine.triggerStep(drumPatternRef.current, drumStep);
       }
 
       // Trigger notes as playhead crosses startBeat
@@ -308,6 +354,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
           playheadBeatRef.current = 0;
           lastTriggeredIdx = -1;
           lastMetronomeBeat = -1;
+          lastDrumStep = -1;
           setCurrentIndex(0);
         } else {
           setIsPlaying(false);
@@ -329,6 +376,43 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     // Intentionally excludes speedMultiplier/loopOn/metronomeOn/playBackingNote (read via refs for live updates)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, isPlaying, song, tuning, onPracticeCompleted]);
+
+  // Standalone Drum Looper for Free & Scales Jam Mode
+  useEffect(() => {
+    if (mode !== 'free' || !freeJamPlaying) return;
+
+    let beatPos = 0;
+    let lastStep = -1;
+    let lastBeat = -1;
+    let lastMs = performance.now();
+    let raf = 0;
+
+    const tick = (nowMs: number) => {
+      const dtSec = Math.min(0.05, Math.max(0, (nowMs - lastMs) / 1000));
+      lastMs = nowMs;
+      const curBpm = freeBpmRef.current * freeSpeedRef.current;
+      beatPos += dtSec * (curBpm / 60);
+
+      const pat = DRUM_PATTERNS[drumPatternRef.current] ?? DRUM_PATTERNS['rock-pop'];
+      const beatsInLoop = pat.totalSteps / 4;
+      const intBeat = Math.floor(beatPos);
+      if (intBeat > lastBeat) {
+        lastBeat = intBeat;
+        setFreeBeatPulse(intBeat % Math.max(2, Math.round(beatsInLoop)));
+      }
+
+      const stepInt = Math.floor(beatPos * 4);
+      if (stepInt > lastStep) {
+        lastStep = stepInt;
+        drumMachine.triggerStep(drumPatternRef.current, stepInt);
+      }
+
+      raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [mode, freeJamPlaying]);
 
   const handleReset = useCallback(() => {
     setIsPlaying(false);
@@ -601,6 +685,21 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               />
             </div>
 
+            {/* Drum Loop Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <DrumLoopControl
+                enabled={drumsOn}
+                onToggle={() => setDrumsOn((d) => !d)}
+                patternId={drumPattern}
+                onChangePattern={setDrumPattern}
+                volume={drumVolume}
+                onChangeVolume={handleChangeDrumVolume}
+              />
+              <span className="text-[11px] text-stone-400">
+                Ritmo sincronizado automaticamente com o BPM e o Controle de Velocidade.
+              </span>
+            </div>
+
             {/* Feedback & Accuracy Row */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-800/80 bg-stone-950/60 px-3 py-2">
               <div className="flex items-center gap-2.5">
@@ -633,6 +732,80 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                 <span className="text-stone-400 ml-2">({accuracy}%)</span>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Standalone Drum Looper in Free & Scales Mode */}
+        {mode === 'free' && (
+          <div className="mt-4 space-y-3 border-t border-stone-800 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFreeJamPlaying((p) => !p)}
+                  className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-md cursor-pointer ${
+                    freeJamPlaying
+                      ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
+                      : 'bg-emerald-500 text-stone-950 hover:bg-emerald-400'
+                  }`}
+                >
+                  {freeJamPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                  {freeJamPlaying ? 'Parar Bateria' : 'Tocar Loop de Bateria'}
+                </button>
+
+                <DrumLoopControl
+                  enabled
+                  onToggle={() => setFreeJamPlaying((p) => !p)}
+                  patternId={drumPattern}
+                  onChangePattern={(id) => {
+                    setDrumPattern(id);
+                    setFreeBpm(DRUM_PATTERNS[id].defaultBpm);
+                  }}
+                  volume={drumVolume}
+                  onChangeVolume={handleChangeDrumVolume}
+                />
+
+                <label className="flex items-center gap-1.5 rounded-xl border border-stone-700 bg-stone-950 px-2.5 py-1.5 text-xs">
+                  <span className="text-stone-400">BPM Base</span>
+                  <input
+                    type="number"
+                    min={50}
+                    max={180}
+                    value={freeBpm}
+                    onChange={(e) =>
+                      setFreeBpm(Math.max(50, Math.min(180, Number(e.target.value) || 96)))
+                    }
+                    className="w-12 bg-transparent font-mono font-bold text-amber-300 outline-none"
+                  />
+                </label>
+
+                <div className="flex items-center gap-1.5 px-2">
+                  {[0, 1, 2, 3].map((dot) => (
+                    <span
+                      key={dot}
+                      className={`h-2.5 w-2.5 rounded-full transition-transform ${
+                        freeJamPlaying && freeBeatPulse % 4 === dot
+                          ? dot === 0
+                            ? 'bg-amber-400 scale-125'
+                            : 'bg-emerald-400 scale-110'
+                          : 'bg-stone-800'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <SpeedControl
+                baseBpm={freeBpm}
+                speed={freeSpeed}
+                onChange={setFreeSpeed}
+                compact
+              />
+            </div>
+            <p className="text-[11px] text-stone-400">
+              Escolha uma escala ou arpejo abaixo, solte o loop de bateria e pratique criação de grooves em
+              tempo real no braço!
+            </p>
           </div>
         )}
       </div>

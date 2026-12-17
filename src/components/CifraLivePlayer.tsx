@@ -14,10 +14,16 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { bassSynth } from '../audio/bassSynth';
+import {
+  drumMachine,
+  DrumPatternId,
+  recommendDrumPatternForSong,
+} from '../audio/drumMachine';
 import { ParsedCifraLine, ParsedCifraResult } from '../music/cifraParser';
 import { buildParsedCifraFromChords } from '../music/midiChordDetector';
 import { midiToNoteName, midiToPtNoteName } from '../music/tuning';
 import { BassTuning, PlayableSong } from '../music/types';
+import { DrumLoopControl } from './DrumLoopControl';
 import { Fretboard } from './Fretboard';
 import { SpeedControl } from './SpeedControl';
 
@@ -46,6 +52,8 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
   const [harmonyOn, setHarmonyOn] = useState(true);
   const [bassGuideOn, setBassGuideOn] = useState(true);
   const [metronomeOn, setMetronomeOn] = useState(true);
+  const [drumsOn, setDrumsOn] = useState(true);
+  const [drumPattern, setDrumPattern] = useState<DrumPatternId>(() => recommendDrumPatternForSong(song));
   const [autoScroll, setAutoScroll] = useState(true);
   const [showMiniFretboard, setShowMiniFretboard] = useState(false);
   const [fontScale, setFontScale] = useState<'sm' | 'md' | 'lg'>('md');
@@ -73,6 +81,10 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
   bassGuideRef.current = bassGuideOn;
   const metronomeRef = useRef(metronomeOn);
   metronomeRef.current = metronomeOn;
+  const drumsRef = useRef(drumsOn);
+  drumsRef.current = drumsOn;
+  const drumPatternRef = useRef(drumPattern);
+  drumPatternRef.current = drumPattern;
   const lastScrolledLineIdRef = useRef<string | null>(null);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -111,8 +123,9 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
     setActiveNoteIdx(0);
     setActiveChordIdx(0);
     setAutoPluck(null);
+    setDrumPattern(recommendDrumPatternForSong(song));
     lastScrolledLineIdRef.current = null;
-  }, [song.id, song.title]);
+  }, [song]);
 
   const seekToBeat = useCallback(
     (targetBeat: number) => {
@@ -155,6 +168,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
 
     let lastReStrumChord = -1;
     let lastMetronomeBeat = Math.floor(startBeat) - 1;
+    let lastDrumStep = Math.floor(startBeat * 4) - 1;
     let lastFrameMs = performance.now();
     let rafId = 0;
 
@@ -173,6 +187,13 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
         lastMetronomeBeat = intBeat;
         const tsNum = song.timeSignature[0] || 4;
         bassSynth.playMetronomeClick(((intBeat % tsNum) + tsNum) % tsNum === 0);
+      }
+
+      // 16th-note drum loop
+      const drumStep = Math.floor(beat * 4);
+      if (drumsRef.current && drumStep > lastDrumStep) {
+        lastDrumStep = drumStep;
+        drumMachine.triggerStep(drumPatternRef.current, drumStep);
       }
 
       // Chords / Harmony
@@ -228,6 +249,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
           lastChordTriggered = -1;
           lastReStrumChord = -1;
           lastMetronomeBeat = -1;
+          lastDrumStep = -1;
           lastScrolledLineIdRef.current = null;
           setCurrentBeat(0);
           setActiveNoteIdx(0);
@@ -480,6 +502,14 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
         >
           Metrônomo
         </button>
+
+        <DrumLoopControl
+          enabled={drumsOn}
+          onToggle={() => setDrumsOn((d) => !d)}
+          patternId={drumPattern}
+          onChangePattern={setDrumPattern}
+          compact
+        />
 
         <button
           type="button"
