@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { bassSynth } from '../audio/bassSynth';
 import {
   getDisplayStringOrder,
@@ -24,6 +24,7 @@ interface FretboardProps {
   nextPosition?: HighlightedFret | null;
   detectedMidi?: number | null;
   validationStatus?: 'idle' | 'correct' | 'wrong';
+  externalPluck?: { stringIndex: number; fret: number; midi: number; tick: number } | null;
   onFretClick?: (stringIndex: number, fret: number, midi: number) => void;
 }
 
@@ -58,12 +59,23 @@ export const Fretboard: React.FC<FretboardProps> = ({
   nextPosition = null,
   detectedMidi = null,
   validationStatus = 'idle',
+  externalPluck = null,
   onFretClick,
 }) => {
   const [vibratingString, setVibratingString] = useState<{ index: number; tick: number } | null>(null);
   const [lastPlucked, setLastPlucked] = useState<{ stringIndex: number; fret: number; midi: number } | null>(
     null
   );
+
+  useEffect(() => {
+    if (!externalPluck) return;
+    setVibratingString({ index: externalPluck.stringIndex, tick: externalPluck.tick });
+    setLastPlucked({
+      stringIndex: externalPluck.stringIndex,
+      fret: externalPluck.fret,
+      midi: externalPluck.midi,
+    });
+  }, [externalPluck]);
 
   const displayOrder = useMemo(
     () => getDisplayStringOrder(tuning, orientation),

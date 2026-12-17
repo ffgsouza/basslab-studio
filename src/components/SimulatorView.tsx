@@ -7,9 +7,11 @@ import {
   Music2,
   Pause,
   Play,
+  Repeat,
   RotateCcw,
   SkipBack,
   Volume2,
+  VolumeX,
   XCircle,
 } from 'lucide-react';
 import { bassSynth } from '../audio/bassSynth';
@@ -18,6 +20,7 @@ import { getScaleById, mapScaleToFretboard, SCALES_AND_ARPEGGIOS } from '../musi
 import { midiToNoteName, midiToPtNoteName, PITCH_CLASS_LABELS } from '../music/tuning';
 import { BassTuning, PlayableSong } from '../music/types';
 import { Fretboard } from './Fretboard';
+import { SpeedControl } from './SpeedControl';
 
 type PracticeMode = 'guided' | 'playalong' | 'free';
 
@@ -62,35 +65,66 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   const [scaleRootPc, setScaleRootPc] = useState<number>(activeLessonMeta?.scaleOverlay?.rootPc ?? 0);
   const [scaleId, setScaleId] = useState<string>(activeLessonMeta?.scaleOverlay?.scaleId ?? 'major');
 
-  // Practice runner state
+  // Practice runner & playback state
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [bpm, setBpm] = useState(song.bpm);
+  const [speedMultiplier, setSpeedMultiplier] = useState(1.0);
+  const [loopOn, setLoopOn] = useState(false);
   const [metronomeOn, setMetronomeOn] = useState(true);
   const [playBackingNote, setPlayBackingNote] = useState(true);
+  const [autoPluck, setAutoPluck] = useState<{
+    stringIndex: number;
+    fret: number;
+    midi: number;
+    tick: number;
+  } | null>(null);
 
   // Validation stats
   const [validationStatus, setValidationStatus] = useState<'idle' | 'correct' | 'wrong'>('idle');
-  const [feedbackMsg, setFeedbackMsg] = useState<string>('Toque a nota destacada no seu baixo ou clique no braço.');
+  const [feedbackMsg, setFeedbackMsg] = useState<string>(
+    'Toque a nota destacada no seu baixo, clique no braço ou aperte Reproduzir.'
+  );
   const [hits, setHits] = useState(0);
   const [mistakes, setMistakes] = useState(0);
   const [finished, setFinished] = useState(false);
 
+  // Live refs so playback never suffers from stale closures & speed changes mid-song seamlessly
+  const speedRef = useRef(speedMultiplier);
+  speedRef.current = speedMultiplier;
+  const loopRef = useRef(loopOn);
+  loopRef.current = loopOn;
+  const metronomeRef = useRef(metronomeOn);
+  metronomeRef.current = metronomeOn;
+  const playBackingRef = useRef(playBackingNote);
+  playBackingRef.current = playBackingNote;
+  const audioStateRef = useRef(audioState);
+  audioStateRef.current = audioState;
+  const octaveTolerantRef = useRef(octaveTolerant);
+  octaveTolerantRef.current = octaveTolerant;
+  const hitsRef = useRef(hits);
+  hitsRef.current = hits;
+  const mistakesRef = useRef(mistakes);
+  mistakesRef.current = mistakes;
+
+  const playheadBeatRef = useRef(0);
   const lastAcceptedAtRef = useRef(0);
   const lastWrongMidiRef = useRef<number | null>(null);
   const lastWrongAtRef = useRef(0);
   const ribbonRef = useRef<HTMLDivElement | null>(null);
 
+  const effectiveBpm = Math.round(song.bpm * speedMultiplier);
+
   // Sync song changes
   useEffect(() => {
     setCurrentIndex(0);
     setIsPlaying(false);
-    setBpm(song.bpm);
     setHits(0);
     setMistakes(0);
     setFinished(false);
+    setAutoPluck(null);
+    playheadBeatRef.current = 0;
     setValidationStatus('idle');
-    setFeedbackMsg('Toque a nota destacada no seu baixo ou clique no braço.');
+    setFeedbackMsg('Toque a nota destacada no seu baixo, clique no braço ou aperte Reproduzir.');
   }, [song]);
 
   // Sync lesson scale overlay when switching lessons
@@ -122,15 +156,18 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         if (next >= song.notes.length) {
           setFinished(true);
           setIsPlaying(false);
-          const totalAttempts = hits + (wasCorrect ? 1 : 0) + mistakes;
-          const acc = totalAttempts > 0 ? Math.round(((hits + (wasCorrect ? 1 : 0)) / totalAttempts) * 100) : 100;
-          onPracticeCompleted?.(acc, (hits + 1) * 100);
+          const totalAttempts = hitsRef.current + (wasCorrect ? 1 : 0) + mistakesRef.current;
+          const acc =
+            totalAttempts > 0
+              ? Math.round(((hitsRef.current + (wasCorrect ? 1 : 0)) / totalAttempts) * 100)
+              : 100;
+          onPracticeCompleted?.(acc, (hitsRef.current + 1) * 100);
           return prev;
         }
         return next;
       });
     },
-    [song.notes.length, hits, mistakes, onPracticeCompleted]
+    [song.notes.length, onPracticeCompleted]
   );
 
   // Auto-scroll note ribbon
@@ -143,21 +180,22 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     }
   }, [currentIndex]);
 
-  // Guided mode: listen to real bass audio pitch
+  // Guided mode (paused): listen to real bass audio pitch and wait for matching note
   useEffect(() => {
-    if (mode !== 'guided' || finished || !currentNote || !audioState.isListening) return;
+    if (mode !== 'guided' || isPlaying || finished || !currentNote || !audioState.isListening) return;
     const pitch = audioState.pitch;
     if (!pitch) return;
 
     const now = performance.now();
-    // Cooldown between accepted notes so a sustained ring doesn't trigger multiple notes immediately
     if (now - lastAcceptedAtRef.current < 340) return;
 
     if (isPitchMatch(pitch, currentNote.midi, { octaveTolerant })) {
       lastAcceptedAtRef.current = now;
       lastWrongMidiRef.current = null;
       setValidationStatus('correct');
-      setFeedbackMsg(`Certo! ${midiToNoteName(currentNote.midi)} reconhecida (${pitch.frequency.toFixed(1)} Hz)`);
+      setFeedbackMsg(
+        `Certo! ${midiToNoteName(currentNote.midi)} reconhecida (${pitch.frequency.toFixed(1)} Hz)`
+      );
       const timer = setTimeout(() => {
         setValidationStatus('idle');
         advanceNote(true);
@@ -174,53 +212,83 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         `Nota errada: você tocou ${pitch.noteName} (${pitch.frequency.toFixed(0)} Hz), esperado ${midiToNoteName(currentNote.midi)} (Corda ${tuning.strings[currentNote.stringIndex]?.shortName} • Casa ${currentNote.fret})`
       );
     }
-  }, [audioState.pitch, audioState.isListening, mode, finished, currentNote, octaveTolerant, advanceNote, tuning]);
+  }, [
+    audioState.pitch,
+    audioState.isListening,
+    mode,
+    isPlaying,
+    finished,
+    currentNote,
+    octaveTolerant,
+    advanceNote,
+    tuning,
+  ]);
 
-  // Play-along real-time scheduler
+  // Automatic beat-based playback scheduler (works in BOTH Guided and Play-Along modes)
   useEffect(() => {
-    if (mode !== 'playalong' || !isPlaying || song.notes.length === 0) return;
+    if (mode === 'free' || !isPlaying || song.notes.length === 0) return;
 
     const totalBeats = Math.max(
       4,
-      song.notes[song.notes.length - 1].startBeat + song.notes[song.notes.length - 1].durationBeats + 1
+      song.notes[song.notes.length - 1].startBeat + song.notes[song.notes.length - 1].durationBeats + 0.5
     );
-    const startWallMs = performance.now();
-    const initialBeat = song.notes[currentIndex]?.startBeat ?? 0;
+
+    const startBeat = song.notes[currentIndex]?.startBeat ?? 0;
+    playheadBeatRef.current = startBeat;
     let lastTriggeredIdx = currentIndex - 1;
-    let lastMetronomeBeat = Math.floor(initialBeat) - 1;
+    let lastMetronomeBeat = Math.floor(startBeat) - 1;
+    let lastFrameMs = performance.now();
     let raf = 0;
 
-    const tick = () => {
-      const elapsedSec = (performance.now() - startWallMs) / 1000;
-      const currentBeat = initialBeat + elapsedSec * (bpm / 60);
+    const tick = (nowMs: number) => {
+      const dtSec = Math.min(0.05, Math.max(0, (nowMs - lastFrameMs) / 1000));
+      lastFrameMs = nowMs;
+
+      const curBpm = song.bpm * speedRef.current;
+      playheadBeatRef.current += dtSec * (curBpm / 60);
+      const currentBeat = playheadBeatRef.current;
 
       // Metronome click on integer beats
       const intBeat = Math.floor(currentBeat);
-      if (metronomeOn && intBeat > lastMetronomeBeat) {
+      if (metronomeRef.current && intBeat > lastMetronomeBeat) {
         lastMetronomeBeat = intBeat;
         const beatInBar = intBeat % (song.timeSignature[0] || 4);
         bassSynth.playMetronomeClick(beatInBar === 0);
       }
 
-      // Advance notes
+      // Trigger notes as playhead crosses startBeat
       for (let i = lastTriggeredIdx + 1; i < song.notes.length; i++) {
         const n = song.notes[i];
         if (n.startBeat <= currentBeat) {
           lastTriggeredIdx = i;
           setCurrentIndex(i);
-          if (playBackingNote) {
-            const durSec = Math.max(0.12, n.durationBeats * (60 / bpm));
-            bassSynth.playNote(n.midi, durSec, 0.78, n.technique ?? 'normal');
+          setAutoPluck({
+            stringIndex: n.stringIndex,
+            fret: n.fret,
+            midi: n.midi,
+            tick: nowMs + i * 0.001,
+          });
+
+          if (playBackingRef.current) {
+            const durSec = Math.max(0.12, n.durationBeats * (60 / curBpm));
+            bassSynth.playNote(n.midi, durSec, 0.8, n.technique ?? 'normal');
           }
-          // Live mic check at beat moment
-          if (audioState.isListening && audioState.pitch) {
-            if (isPitchMatch(audioState.pitch, n.midi, { octaveTolerant })) {
+
+          // Live mic feedback while playing along
+          const liveAudio = audioStateRef.current;
+          if (liveAudio.isListening && liveAudio.pitch) {
+            if (isPitchMatch(liveAudio.pitch, n.midi, { octaveTolerant: octaveTolerantRef.current })) {
               setHits((h) => h + 1);
               setValidationStatus('correct');
               setFeedbackMsg(`No tempo! ${midiToNoteName(n.midi)} correta`);
             } else {
               setValidationStatus('idle');
             }
+          } else {
+            setValidationStatus('idle');
+            setFeedbackMsg(
+              `Reproduzindo: ${midiToNoteName(n.midi)} (Corda ${tuning.strings[n.stringIndex]?.shortName} • Casa ${n.fret})`
+            );
           }
         } else {
           break;
@@ -228,12 +296,21 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
       }
 
       if (currentBeat >= totalBeats) {
-        setIsPlaying(false);
-        setFinished(true);
-        const total = Math.max(1, song.notes.length);
-        const acc = audioState.isListening ? Math.round((hits / total) * 100) : 100;
-        onPracticeCompleted?.(acc, hits * 100);
-        return;
+        if (loopRef.current) {
+          playheadBeatRef.current = 0;
+          lastTriggeredIdx = -1;
+          lastMetronomeBeat = -1;
+          setCurrentIndex(0);
+        } else {
+          setIsPlaying(false);
+          setFinished(true);
+          const total = Math.max(1, song.notes.length);
+          const acc = audioStateRef.current.isListening
+            ? Math.round((hitsRef.current / total) * 100)
+            : 100;
+          onPracticeCompleted?.(acc, hitsRef.current * 100);
+          return;
+        }
       }
 
       raf = requestAnimationFrame(tick);
@@ -241,11 +318,58 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
+    // Intentionally excludes speedMultiplier/loopOn/metronomeOn/playBackingNote (read via refs for live updates)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, isPlaying, bpm, metronomeOn, playBackingNote, song]);
+  }, [mode, isPlaying, song, tuning, onPracticeCompleted]);
+
+  const handleReset = useCallback(() => {
+    setIsPlaying(false);
+    setCurrentIndex(0);
+    setHits(0);
+    setMistakes(0);
+    setFinished(false);
+    setAutoPluck(null);
+    playheadBeatRef.current = 0;
+    setValidationStatus('idle');
+    setFeedbackMsg('Reiniciado! Toque a primeira nota destacada ou aperte Reproduzir.');
+  }, []);
+
+  const handleTogglePlay = useCallback(() => {
+    if (mode === 'free') return;
+    if (finished) {
+      setCurrentIndex(0);
+      setHits(0);
+      setMistakes(0);
+      setFinished(false);
+      playheadBeatRef.current = 0;
+      setValidationStatus('idle');
+      setIsPlaying(true);
+      return;
+    }
+    setIsPlaying((p) => !p);
+  }, [mode, finished]);
+
+  // Spacebar toggles play/pause in Simulator
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+      if (e.key === ' ' && mode !== 'free') {
+        e.preventDefault();
+        handleTogglePlay();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mode, handleTogglePlay]);
 
   const handleFretClick = (stringIndex: number, fret: number, midi: number) => {
-    if (mode !== 'guided' || !currentNote || finished) return;
+    if (mode !== 'guided' || isPlaying || !currentNote || finished) return;
 
     if (midi === currentNote.midi && stringIndex === currentNote.stringIndex && fret === currentNote.fret) {
       setValidationStatus('correct');
@@ -272,16 +396,6 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     }
   };
 
-  const handleReset = () => {
-    setIsPlaying(false);
-    setCurrentIndex(0);
-    setHits(0);
-    setMistakes(0);
-    setFinished(false);
-    setValidationStatus('idle');
-    setFeedbackMsg('Reiniciado! Toque a primeira nota destacada no braço.');
-  };
-
   const accuracy =
     hits + mistakes > 0 ? Math.round((hits / (hits + mistakes)) * 100) : 100;
 
@@ -304,7 +418,9 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                         : 'Estudo'}
               </span>
               <span className="font-mono text-xs text-stone-400">
-                {song.notes.length} notas • {bpm} BPM • {song.timeSignature[0]}/{song.timeSignature[1]}
+                {song.notes.length} notas • {effectiveBpm} BPM
+                {speedMultiplier !== 1 ? ` (orig. ${song.bpm})` : ''} • {song.timeSignature[0]}/
+                {song.timeSignature[1]}
               </span>
             </div>
             <h2 className="mt-1 text-lg sm:text-xl font-bold text-stone-100">{song.title}</h2>
@@ -363,116 +479,132 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
           </div>
         </div>
 
-        {/* Live Feedback & Runner Controls */}
+        {/* Always-Visible Playback Transport, Speed Control & Live Feedback */}
         {mode !== 'free' && (
-          <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-stone-800 pt-3">
-            <div className="flex items-center gap-2.5">
-              {validationStatus === 'correct' ? (
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
-              ) : validationStatus === 'wrong' ? (
-                <XCircle className="h-5 w-5 shrink-0 text-rose-400" />
-              ) : (
-                <Compass className="h-5 w-5 shrink-0 text-amber-400" />
-              )}
-              <span
-                className={`text-xs sm:text-sm font-medium ${
-                  validationStatus === 'correct'
-                    ? 'text-emerald-300'
-                    : validationStatus === 'wrong'
-                      ? 'text-rose-300'
-                      : 'text-stone-200'
-                }`}
-              >
-                {finished
-                  ? `Estudo concluído! Precisão final: ${accuracy}% (${hits} acertos, ${mistakes} erros).`
-                  : feedbackMsg}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {mode === 'playalong' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (finished) handleReset();
-                      setIsPlaying((p) => !p);
-                    }}
-                    className="flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-stone-950 hover:bg-emerald-400 cursor-pointer"
-                  >
-                    {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                    {isPlaying ? 'Pausar' : 'Tocar'}
-                  </button>
-
-                  <label className="flex items-center gap-1.5 rounded-lg border border-stone-700 bg-stone-950 px-2.5 py-1 text-xs">
-                    <span className="text-stone-400">BPM</span>
-                    <input
-                      type="number"
-                      min={40}
-                      max={220}
-                      value={bpm}
-                      onChange={(e) => setBpm(Math.max(40, Math.min(220, Number(e.target.value) || 80)))}
-                      className="w-12 bg-transparent font-mono font-bold text-amber-300 outline-none"
-                    />
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={() => setMetronomeOn((m) => !m)}
-                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
-                      metronomeOn
-                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                        : 'border-stone-700 bg-stone-950 text-stone-400'
-                    }`}
-                  >
-                    Metrônomo
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPlayBackingNote((b) => !b)}
-                    className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
-                      playBackingNote
-                        ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
-                        : 'border-stone-700 bg-stone-950 text-stone-400'
-                    }`}
-                  >
-                    <Volume2 className="h-3.5 w-3.5" />
-                    Guia
-                  </button>
-                </>
-              )}
-
-              {mode === 'guided' && currentNote && !finished && (
+          <div className="mt-4 space-y-3 border-t border-stone-800 pt-3">
+            {/* Transport + Speed Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => bassSynth.playNote(currentNote.midi, 0.8, 0.85, currentNote.technique)}
-                  className="flex items-center gap-1 rounded-lg border border-stone-700 bg-stone-800 px-2.5 py-1.5 text-xs font-medium text-stone-200 hover:bg-stone-700 cursor-pointer"
+                  onClick={handleTogglePlay}
+                  className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-md transition-all cursor-pointer ${
+                    isPlaying
+                      ? 'bg-amber-400 text-stone-950 hover:bg-amber-300 shadow-amber-500/20'
+                      : 'bg-emerald-500 text-stone-950 hover:bg-emerald-400 shadow-emerald-500/20'
+                  }`}
                 >
-                  <Volume2 className="h-3.5 w-3.5 text-amber-400" />
-                  Ouvir Nota Alvo
+                  {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                  {isPlaying ? 'Pausar' : finished ? 'Tocar de Novo' : 'Reproduzir (Auto)'}
                 </button>
-              )}
 
-              <button
-                type="button"
-                onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
-                title="Nota anterior"
-                className="rounded-lg border border-stone-700 bg-stone-950 p-1.5 text-stone-300 hover:bg-stone-800 cursor-pointer"
-              >
-                <SkipBack className="h-3.5 w-3.5" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setLoopOn((l) => !l)}
+                  title="Repetir exercício em loop contínuo"
+                  className={`flex items-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-medium cursor-pointer ${
+                    loopOn
+                      ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
+                      : 'border-stone-700 bg-stone-950 text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  <Repeat className="h-3.5 w-3.5" />
+                  Loop
+                </button>
 
-              <button
-                type="button"
-                onClick={handleReset}
-                className="flex items-center gap-1 rounded-lg border border-stone-700 bg-stone-950 px-2.5 py-1.5 text-xs text-stone-300 hover:bg-stone-800 cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reiniciar
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setMetronomeOn((m) => !m)}
+                  className={`rounded-xl border px-2.5 py-2 text-xs font-medium cursor-pointer ${
+                    metronomeOn
+                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                      : 'border-stone-700 bg-stone-950 text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  Metrônomo
+                </button>
 
-              <div className="rounded-lg bg-stone-950 border border-stone-800 px-2.5 py-1 font-mono text-xs">
+                <button
+                  type="button"
+                  onClick={() => setPlayBackingNote((b) => !b)}
+                  className={`flex items-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-medium cursor-pointer ${
+                    playBackingNote
+                      ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+                      : 'border-stone-700 bg-stone-950 text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  {playBackingNote ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                  Som Guia
+                </button>
+
+                {mode === 'guided' && !isPlaying && currentNote && !finished && (
+                  <button
+                    type="button"
+                    onClick={() => bassSynth.playNote(currentNote.midi, 0.8, 0.85, currentNote.technique)}
+                    className="flex items-center gap-1 rounded-xl border border-stone-700 bg-stone-800 px-2.5 py-2 text-xs font-medium text-stone-200 hover:bg-stone-700 cursor-pointer"
+                  >
+                    <Volume2 className="h-3.5 w-3.5 text-amber-400" />
+                    Ouvir Nota Alvo
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setCurrentIndex((i) => Math.max(0, i - 1));
+                  }}
+                  title="Nota anterior"
+                  className="rounded-xl border border-stone-700 bg-stone-950 p-2 text-stone-300 hover:bg-stone-800 cursor-pointer"
+                >
+                  <SkipBack className="h-3.5 w-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="flex items-center gap-1 rounded-xl border border-stone-700 bg-stone-950 px-2.5 py-2 text-xs text-stone-300 hover:bg-stone-800 cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reiniciar
+                </button>
+              </div>
+
+              {/* Unified Playback Speed Control */}
+              <SpeedControl
+                baseBpm={song.bpm}
+                speed={speedMultiplier}
+                onChange={setSpeedMultiplier}
+                compact
+              />
+            </div>
+
+            {/* Feedback & Accuracy Row */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-800/80 bg-stone-950/60 px-3 py-2">
+              <div className="flex items-center gap-2.5">
+                {validationStatus === 'correct' ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                ) : validationStatus === 'wrong' ? (
+                  <XCircle className="h-4 w-4 shrink-0 text-rose-400" />
+                ) : (
+                  <Compass className="h-4 w-4 shrink-0 text-amber-400" />
+                )}
+                <span
+                  className={`text-xs sm:text-sm font-medium ${
+                    validationStatus === 'correct'
+                      ? 'text-emerald-300'
+                      : validationStatus === 'wrong'
+                        ? 'text-rose-300'
+                        : 'text-stone-200'
+                  }`}
+                >
+                  {finished
+                    ? `Estudo concluído! Precisão final: ${accuracy}% (${hits} acertos, ${mistakes} erros).`
+                    : feedbackMsg}
+                </span>
+              </div>
+
+              <div className="rounded-lg bg-stone-900 border border-stone-800 px-2.5 py-1 font-mono text-xs">
                 <span className="text-emerald-400 font-bold">{hits}</span>
                 <span className="text-stone-500"> / </span>
                 <span className="text-rose-400">{mistakes} err</span>
@@ -510,9 +642,16 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   data-note-idx={idx}
                   onClick={() => {
                     setCurrentIndex(idx);
+                    playheadBeatRef.current = n.startBeat;
                     setFinished(false);
                     setValidationStatus('idle');
                     bassSynth.playNote(n.midi, 0.65, 0.85, n.technique);
+                    setAutoPluck({
+                      stringIndex: n.stringIndex,
+                      fret: n.fret,
+                      midi: n.midi,
+                      tick: performance.now(),
+                    });
                   }}
                   className={`flex min-w-[74px] shrink-0 flex-col items-center rounded-xl border px-2.5 py-2 text-center transition-all cursor-pointer ${
                     isCurrent
@@ -566,6 +705,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         }
         detectedMidi={audioState.pitch?.midi ?? null}
         validationStatus={validationStatus}
+        externalPluck={autoPluck}
         onFretClick={handleFretClick}
       />
 
@@ -605,8 +745,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
           </div>
 
           <p className="text-[11px] text-stone-400 leading-relaxed">
-            Dica: Você pode clicar ou tocar diretamente em qualquer casa do braço virtual para ouvir o timbre
-            sintetizado ou conectar seu contrabaixo real via cabo P10/interface USB ou microfone.
+            Dica: Clique em <strong>Reproduzir (Auto)</strong> para o simulador tocar e vibrar as cordas
+            no andamento escolhido (ou aperte <kbd className="rounded bg-stone-800 px-1 text-stone-200">Espaço</kbd>).
           </p>
         </div>
 
