@@ -14,11 +14,14 @@ export interface SongHighScore {
   stars: 1 | 2 | 3;
 }
 
+export type AppThemeId = 'claro' | 'gradiente' | 'escuro' | 'madeira';
+
 export interface UserPreferences {
   tuningId: BassConfigId;
   orientation: 'tab' | 'pov';
   octaveTolerant: boolean;
   showNoteNames: boolean;
+  theme: AppThemeId;
 }
 
 export interface BassLabStore {
@@ -37,6 +40,7 @@ const DEFAULT_STORE: BassLabStore = {
     orientation: 'tab',
     octaveTolerant: true,
     showNoteNames: true,
+    theme: 'claro',
   },
 };
 

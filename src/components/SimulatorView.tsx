@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   Compass,
-  FlipVertical,
   Gamepad2,
   Music2,
   Pause,
@@ -61,9 +60,9 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   song,
   tuning,
   orientation,
-  onToggleOrientation,
+  onToggleOrientation: _onToggleOrientation,
   showNoteNames,
-  onToggleShowNoteNames,
+  onToggleShowNoteNames: _onToggleShowNoteNames,
   audioState,
   octaveTolerant,
   activeLessonMeta,
@@ -506,13 +505,16 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   }, [hits, mistakes, accuracy, currentNote, tuning, feedbackMsg, onTelemetryChange]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Top Practice Header Card */}
-      <div className="rounded-2xl border border-stone-800 bg-stone-900/70 p-4">
+      <div className="desk-card p-3.5">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-300">
+              <span
+                className="rounded px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
                 {song.source === 'lesson'
                   ? 'Lição Acadêmica'
                   : song.source === 'cifra'
@@ -523,26 +525,26 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                         ? 'Arquivo MIDI/GP'
                         : 'Estudo'}
               </span>
-              <span className="font-mono text-xs text-stone-400">
+              <span className="font-mono text-xs desk-muted">
                 {song.notes.length} notas • {effectiveBpm} BPM
                 {speedMultiplier !== 1 ? ` (orig. ${song.bpm})` : ''} • {song.timeSignature[0]}/
                 {song.timeSignature[1]}
               </span>
             </div>
-            <h2 className="mt-1 text-lg sm:text-xl font-bold text-stone-100">{song.title}</h2>
+            <h2 className="mt-1 text-base sm:text-lg font-semibold truncate">{song.title}</h2>
             {activeLessonMeta ? (
-              <p className="text-xs text-stone-400 mt-0.5">{activeLessonMeta.objective}</p>
+              <p className="text-xs desk-muted mt-0.5">{activeLessonMeta.objective}</p>
             ) : (
-              song.artist && <p className="text-xs text-stone-400 mt-0.5">{song.artist}</p>
+              song.artist && <p className="text-xs desk-muted mt-0.5">{song.artist}</p>
             )}
           </div>
 
           {/* Mode Tabs & Actions */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-xl border border-stone-700 bg-stone-950 p-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="desk-card-muted flex p-0.5 gap-0.5">
               {(
                 [
-                  { id: 'guided', label: 'Guiado (Espera Nota)' },
+                  { id: 'guided', label: 'Guiado' },
                   { id: 'playalong', label: 'Tempo Real' },
                   { id: 'free', label: 'Livre & Escalas' },
                 ] as { id: PracticeMode; label: string }[]
@@ -554,10 +556,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                     setIsPlaying(false);
                     setMode(m.id);
                   }}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                    mode === m.id
-                      ? 'bg-amber-500 text-stone-950 font-semibold'
-                      : 'text-stone-300 hover:text-white'
+                  className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                    mode === m.id ? 'desk-btn-accent font-semibold' : 'desk-muted'
                   }`}
                 >
                   {m.label}
@@ -568,50 +568,46 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
             <button
               type="button"
               onClick={onOpenImporter}
-              className="flex items-center gap-1.5 rounded-xl border border-stone-700 bg-stone-800 px-3 py-2 text-xs font-medium text-stone-200 hover:bg-stone-700 cursor-pointer"
+              className="desk-btn flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium"
             >
-              <Music2 className="h-3.5 w-3.5 text-amber-400" />
-              Trocar / Cifra
+              <Music2 className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+              Cifra / Tab
             </button>
 
             <button
               type="button"
               onClick={onLaunchMinigame}
-              className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 py-2 text-xs font-bold text-stone-950 shadow-md shadow-amber-500/20 hover:brightness-110 cursor-pointer"
+              className="desk-btn-primary flex items-center gap-1.5 px-3 py-1 text-xs font-semibold"
             >
-              <Gamepad2 className="h-4 w-4" />
-              Jogar no Minigame
+              <Gamepad2 className="h-3.5 w-3.5" />
+              Minigame
             </button>
           </div>
         </div>
 
         {/* Always-Visible Playback Transport, Speed Control & Live Feedback */}
         {mode !== 'free' && (
-          <div className="mt-4 space-y-3 border-t border-stone-800 pt-3">
+          <div className="mt-3 space-y-2.5 border-t desk-border-subtle pt-3">
             {/* Transport + Speed Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handleTogglePlay}
-                  className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-md transition-all cursor-pointer ${
-                    isPlaying
-                      ? 'bg-amber-400 text-stone-950 hover:bg-amber-300 shadow-amber-500/20'
-                      : 'bg-emerald-500 text-stone-950 hover:bg-emerald-400 shadow-emerald-500/20'
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                    isPlaying ? 'desk-btn-accent' : 'desk-btn-primary'
                   }`}
                 >
-                  {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                  {isPlaying ? 'Pausar' : finished ? 'Tocar de Novo' : 'Reproduzir (Auto)'}
+                  {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                  {isPlaying ? 'Pausar' : finished ? 'Tocar de Novo' : 'Reproduzir'}
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setLoopOn((l) => !l)}
                   title="Repetir exercício em loop contínuo"
-                  className={`flex items-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-medium cursor-pointer ${
-                    loopOn
-                      ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
-                      : 'border-stone-700 bg-stone-950 text-stone-400 hover:text-stone-200'
+                  className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium ${
+                    loopOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
                   }`}
                 >
                   <Repeat className="h-3.5 w-3.5" />
@@ -621,10 +617,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setMetronomeOn((m) => !m)}
-                  className={`rounded-xl border px-2.5 py-2 text-xs font-medium cursor-pointer ${
-                    metronomeOn
-                      ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                      : 'border-stone-700 bg-stone-950 text-stone-400 hover:text-stone-200'
+                  className={`px-2.5 py-1.5 text-xs font-medium ${
+                    metronomeOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
                   }`}
                 >
                   Metrônomo
@@ -633,10 +627,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setPlayBackingNote((b) => !b)}
-                  className={`flex items-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-medium cursor-pointer ${
-                    playBackingNote
-                      ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
-                      : 'border-stone-700 bg-stone-950 text-stone-400 hover:text-stone-200'
+                  className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium ${
+                    playBackingNote ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
                   }`}
                 >
                   {playBackingNote ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
@@ -647,10 +639,10 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   <button
                     type="button"
                     onClick={() => bassSynth.playNote(currentNote.midi, 0.8, 0.85, currentNote.technique)}
-                    className="flex items-center gap-1 rounded-xl border border-stone-700 bg-stone-800 px-2.5 py-2 text-xs font-medium text-stone-200 hover:bg-stone-700 cursor-pointer"
+                    className="desk-btn flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium"
                   >
-                    <Volume2 className="h-3.5 w-3.5 text-amber-400" />
-                    Ouvir Nota Alvo
+                    <Volume2 className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                    Ouvir Nota
                   </button>
                 )}
 
@@ -661,7 +653,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                     setCurrentIndex((i) => Math.max(0, i - 1));
                   }}
                   title="Nota anterior"
-                  className="rounded-xl border border-stone-700 bg-stone-950 p-2 text-stone-300 hover:bg-stone-800 cursor-pointer"
+                  className="desk-btn p-1.5 desk-muted"
                 >
                   <SkipBack className="h-3.5 w-3.5" />
                 </button>
@@ -669,7 +661,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="flex items-center gap-1 rounded-xl border border-stone-700 bg-stone-950 px-2.5 py-2 text-xs text-stone-300 hover:bg-stone-800 cursor-pointer"
+                  className="desk-btn flex items-center gap-1 px-2.5 py-1.5 text-xs desk-muted"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Reiniciar
@@ -695,29 +687,30 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                 volume={drumVolume}
                 onChangeVolume={handleChangeDrumVolume}
               />
-              <span className="text-[11px] text-stone-400">
-                Ritmo sincronizado automaticamente com o BPM e o Controle de Velocidade.
+              <span className="text-[11px] desk-dim">
+                Bateria sincronizada com BPM e Controle de Velocidade.
               </span>
             </div>
 
             {/* Feedback & Accuracy Row */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-800/80 bg-stone-950/60 px-3 py-2">
-              <div className="flex items-center gap-2.5">
+            <div className="desk-card-muted flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
+              <div className="flex items-center gap-2">
                 {validationStatus === 'correct' ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: 'var(--success)' }} />
                 ) : validationStatus === 'wrong' ? (
-                  <XCircle className="h-4 w-4 shrink-0 text-rose-400" />
+                  <XCircle className="h-4 w-4 shrink-0" style={{ color: 'var(--danger)' }} />
                 ) : (
-                  <Compass className="h-4 w-4 shrink-0 text-amber-400" />
+                  <Compass className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
                 )}
                 <span
-                  className={`text-xs sm:text-sm font-medium ${
+                  className="text-xs font-medium"
+                  style={
                     validationStatus === 'correct'
-                      ? 'text-emerald-300'
+                      ? { color: 'var(--success)' }
                       : validationStatus === 'wrong'
-                        ? 'text-rose-300'
-                        : 'text-stone-200'
-                  }`}
+                        ? { color: 'var(--danger)' }
+                        : undefined
+                  }
                 >
                   {finished
                     ? `Estudo concluído! Precisão final: ${accuracy}% (${hits} acertos, ${mistakes} erros).`
@@ -725,11 +718,13 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                 </span>
               </div>
 
-              <div className="rounded-lg bg-stone-900 border border-stone-800 px-2.5 py-1 font-mono text-xs">
-                <span className="text-emerald-400 font-bold">{hits}</span>
-                <span className="text-stone-500"> / </span>
-                <span className="text-rose-400">{mistakes} err</span>
-                <span className="text-stone-400 ml-2">({accuracy}%)</span>
+              <div className="desk-card px-2.5 py-0.5 font-mono text-xs">
+                <span style={{ color: 'var(--success)' }} className="font-bold">
+                  {hits}
+                </span>
+                <span className="desk-dim"> / </span>
+                <span style={{ color: 'var(--danger)' }}>{mistakes} err</span>
+                <span className="desk-muted ml-2">({accuracy}%)</span>
               </div>
             </div>
           </div>
@@ -737,20 +732,18 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
 
         {/* Standalone Drum Looper in Free & Scales Mode */}
         {mode === 'free' && (
-          <div className="mt-4 space-y-3 border-t border-stone-800 pt-3">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="mt-3 space-y-2.5 border-t desk-border-subtle pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setFreeJamPlaying((p) => !p)}
-                  className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-md cursor-pointer ${
-                    freeJamPlaying
-                      ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
-                      : 'bg-emerald-500 text-stone-950 hover:bg-emerald-400'
+                  className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md ${
+                    freeJamPlaying ? 'desk-btn-accent' : 'desk-btn-primary'
                   }`}
                 >
-                  {freeJamPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                  {freeJamPlaying ? 'Parar Bateria' : 'Tocar Loop de Bateria'}
+                  {freeJamPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                  {freeJamPlaying ? 'Parar Bateria' : 'Tocar Bateria'}
                 </button>
 
                 <DrumLoopControl
@@ -765,8 +758,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   onChangeVolume={handleChangeDrumVolume}
                 />
 
-                <label className="flex items-center gap-1.5 rounded-xl border border-stone-700 bg-stone-950 px-2.5 py-1.5 text-xs">
-                  <span className="text-stone-400">BPM Base</span>
+                <label className="desk-card-muted flex items-center gap-1.5 px-2.5 py-1 text-xs">
+                  <span className="desk-muted">BPM</span>
                   <input
                     type="number"
                     min={50}
@@ -775,21 +768,26 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                     onChange={(e) =>
                       setFreeBpm(Math.max(50, Math.min(180, Number(e.target.value) || 96)))
                     }
-                    className="w-12 bg-transparent font-mono font-bold text-amber-300 outline-none"
+                    className="w-12 bg-transparent font-mono font-semibold outline-none"
+                    style={{ color: 'var(--accent)' }}
                   />
                 </label>
 
-                <div className="flex items-center gap-1.5 px-2">
+                <div className="flex items-center gap-1.5 px-1">
                   {[0, 1, 2, 3].map((dot) => (
                     <span
                       key={dot}
-                      className={`h-2.5 w-2.5 rounded-full transition-transform ${
-                        freeJamPlaying && freeBeatPulse % 4 === dot
-                          ? dot === 0
-                            ? 'bg-amber-400 scale-125'
-                            : 'bg-emerald-400 scale-110'
-                          : 'bg-stone-800'
-                      }`}
+                      className="h-2.5 w-2.5 rounded-full transition-transform"
+                      style={{
+                        backgroundColor:
+                          freeJamPlaying && freeBeatPulse % 4 === dot
+                            ? dot === 0
+                              ? 'var(--accent)'
+                              : 'var(--success)'
+                            : 'var(--border)',
+                        transform:
+                          freeJamPlaying && freeBeatPulse % 4 === dot ? 'scale(1.2)' : 'scale(1)',
+                      }}
                     />
                   ))}
                 </div>
@@ -802,9 +800,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                 compact
               />
             </div>
-            <p className="text-[11px] text-stone-400">
-              Escolha uma escala ou arpejo abaixo, solte o loop de bateria e pratique criação de grooves em
-              tempo real no braço!
+            <p className="text-[11px] desk-muted">
+              Escolha uma escala ou arpejo abaixo, solte a bateria e pratique grooves em tempo real no braço.
             </p>
           </div>
         )}
@@ -812,20 +809,20 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
 
       {/* Note Sequence Ribbon (for Guided / Play-Along) */}
       {mode !== 'free' && song.notes.length > 0 && (
-        <div className="rounded-2xl border border-stone-800 bg-stone-900/50 p-3">
-          <div className="mb-2 flex items-center justify-between text-xs text-stone-400">
+        <div className="desk-card p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs desk-muted">
             <span>
               Sequência de Notas ({Math.min(currentIndex + 1, song.notes.length)} / {song.notes.length})
             </span>
             {currentNote && (
-              <span className="font-mono text-amber-300 font-semibold">
+              <span className="font-mono font-semibold" style={{ color: 'var(--accent)' }}>
                 Alvo: {midiToPtNoteName(currentNote.midi)} • Corda{' '}
                 {tuning.strings[currentNote.stringIndex]?.shortName} • Casa {currentNote.fret} • Dedo{' '}
                 {currentNote.finger === 0 ? 'Solta (0)' : currentNote.finger}
               </span>
             )}
           </div>
-          <div ref={ribbonRef} className="flex items-stretch gap-2 overflow-x-auto pb-1.5">
+          <div ref={ribbonRef} className="flex items-stretch gap-1.5 overflow-x-auto pb-1">
             {song.notes.map((n, idx) => {
               const isCurrent = idx === currentIndex && !finished;
               const isPast = idx < currentIndex || finished;
@@ -848,21 +845,33 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                       tick: performance.now(),
                     });
                   }}
-                  className={`flex min-w-[74px] shrink-0 flex-col items-center rounded-xl border px-2.5 py-2 text-center transition-all cursor-pointer ${
+                  className="flex min-w-[66px] shrink-0 flex-col items-center rounded-md border px-2 py-1.5 text-center transition-colors"
+                  style={
                     isCurrent
-                      ? 'border-amber-400 bg-amber-500/20 shadow-md shadow-amber-500/10 scale-[1.03]'
+                      ? {
+                          backgroundColor: 'var(--accent-soft)',
+                          borderColor: 'var(--accent)',
+                        }
                       : isPast
-                        ? 'border-emerald-500/25 bg-emerald-500/5 opacity-70'
-                        : 'border-stone-800 bg-stone-950/80 hover:border-stone-600'
-                  }`}
+                        ? {
+                            backgroundColor: 'var(--success-soft)',
+                            borderColor: 'var(--success)',
+                            opacity: 0.78,
+                          }
+                        : {
+                            backgroundColor: 'var(--surface-2)',
+                            borderColor: 'var(--border)',
+                          }
+                  }
                 >
-                  <span className="h-4 text-[10px] font-bold text-amber-400 truncate max-w-[68px]">
+                  <span
+                    className="h-3.5 text-[10px] font-semibold truncate max-w-[60px]"
+                    style={{ color: 'var(--accent)' }}
+                  >
                     {n.chordLabel ?? ''}
                   </span>
-                  <span className="font-mono text-sm font-extrabold text-stone-100">
-                    {midiToNoteName(n.midi)}
-                  </span>
-                  <span className="mt-0.5 font-mono text-[11px] text-stone-400">
+                  <span className="font-mono text-xs font-bold">{midiToNoteName(n.midi)}</span>
+                  <span className="font-mono text-[10.5px] desk-muted">
                     {strName}:{n.fret}
                   </span>
                 </button>
@@ -872,7 +881,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         </div>
       )}
 
-      {/* Interactive Bass Fretboard */}
+      {/* Interactive Bass Fretboard (Hardware Display Surface) */}
       <Fretboard
         tuning={tuning}
         orientation={orientation}
@@ -904,116 +913,86 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         onFretClick={handleFretClick}
       />
 
-      {/* Bottom Controls: Fretboard View & Scale/Arpeggio Academic Explorer */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-stone-800 bg-stone-900/60 p-4 flex flex-col justify-between gap-3">
+      {/* Scale & Arpeggio Explorer (decluttered; orientation/notes live in Ribbon) */}
+      <div className="desk-card p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
           <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400">
-              Visualização do Braço
-            </h3>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={onToggleOrientation}
-                className="flex items-center gap-1.5 rounded-lg border border-stone-700 bg-stone-950 px-3 py-1.5 text-xs font-medium text-stone-200 hover:bg-stone-800 cursor-pointer"
-              >
-                <FlipVertical className="h-3.5 w-3.5 text-amber-400" />
-                {orientation === 'tab' ? 'Visão Tablatura (Agudo ↑)' : 'Visão Músico POV (Grave ↑)'}
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleShowNoteNames}
-                className="rounded-lg border border-stone-700 bg-stone-950 px-3 py-1.5 text-xs font-medium text-stone-200 hover:bg-stone-800 cursor-pointer"
-              >
-                {showNoteNames ? 'Rótulo: Notas (C, D, E)' : 'Rótulo: Casas / Graus'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMaxFret((f) => (f === 15 ? 20 : 15))}
-                className="rounded-lg border border-stone-700 bg-stone-950 px-3 py-1.5 text-xs font-medium text-stone-200 hover:bg-stone-800 cursor-pointer"
-              >
-                Trastes: 0–{maxFret}
-              </button>
-            </div>
+            <h3 className="text-xs font-semibold">Explorador de Escalas, Modos &amp; Arpejos</h3>
+            <p className="text-[11px] desk-muted">
+              Sobrepõe notas da escala ou arpejo diretamente no braço do instrumento.
+            </p>
           </div>
 
-          <p className="text-[11px] text-stone-400 leading-relaxed">
-            Dica: Clique em <strong>Reproduzir (Auto)</strong> para o simulador tocar e vibrar as cordas
-            no andamento escolhido (ou aperte <kbd className="rounded bg-stone-800 px-1 text-stone-200">Espaço</kbd>).
-          </p>
-        </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMaxFret((f) => (f === 15 ? 20 : 15))}
+              className="desk-btn px-2.5 py-1 text-xs font-medium"
+            >
+              Trastes: 0–{maxFret}
+            </button>
 
-        {/* Scale & Arpeggio Explorer */}
-        <div className="lg:col-span-2 rounded-2xl border border-stone-800 bg-stone-900/60 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                Explorador Acadêmico de Escalas, Modos &amp; Arpejos
-              </h3>
-              <p className="text-xs text-stone-400">
-                Visualize qualquer escala ou arpejo no braço inteiro para improvisar e estudar
-              </p>
-            </div>
-            <label className="flex items-center gap-2 text-xs font-medium text-stone-200 cursor-pointer">
+            <label className="flex items-center gap-1.5 text-xs font-medium cursor-pointer">
               <input
                 type="checkbox"
                 checked={scaleEnabled}
                 onChange={(e) => setScaleEnabled(e.target.checked)}
-                className="accent-amber-500"
+                style={{ accentColor: 'var(--accent)' }}
               />
               Mostrar no braço
             </label>
           </div>
+        </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div>
-              <label className="block text-[11px] text-stone-400 mb-1">Tônica (Root)</label>
-              <select
-                value={scaleRootPc}
-                onChange={(e) => {
-                  setScaleRootPc(Number(e.target.value));
-                  setScaleEnabled(true);
-                }}
-                className="w-full rounded-lg border border-stone-700 bg-stone-950 px-2.5 py-2 text-xs text-stone-100 outline-none focus:border-amber-500"
-              >
-                {PITCH_CLASS_LABELS.map((item) => (
-                  <option key={item.pc} value={item.pc}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="sm:col-span-2">
-              <label className="block text-[11px] text-stone-400 mb-1">Escala / Modo / Arpejo</label>
-              <select
-                value={scaleId}
-                onChange={(e) => {
-                  setScaleId(e.target.value);
-                  setScaleEnabled(true);
-                }}
-                className="w-full rounded-lg border border-stone-700 bg-stone-950 px-2.5 py-2 text-xs text-stone-100 outline-none focus:border-amber-500"
-              >
-                {SCALES_AND_ARPEGGIOS.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    [{s.level}] {s.ptName}
-                  </option>
-                ))}
-              </select>
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label className="block text-[11px] desk-muted mb-1">Tônica (Root)</label>
+            <select
+              value={scaleRootPc}
+              onChange={(e) => {
+                setScaleRootPc(Number(e.target.value));
+                setScaleEnabled(true);
+              }}
+              className="desk-input w-full px-2.5 py-1.5 text-xs"
+            >
+              {PITCH_CLASS_LABELS.map((item) => (
+                <option key={item.pc} value={item.pc}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
           </div>
 
-          {activeScaleDef && (
-            <div className="mt-3 rounded-xl border border-stone-800 bg-stone-950/75 p-2.5 text-xs text-stone-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <span>{activeScaleDef.description}</span>
-              <span className="shrink-0 font-mono text-[11px] text-amber-300 bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">
-                {activeScaleDef.intervalLabels.join(' - ')}
-              </span>
-            </div>
-          )}
+          <div className="sm:col-span-2">
+            <label className="block text-[11px] desk-muted mb-1">Escala / Modo / Arpejo</label>
+            <select
+              value={scaleId}
+              onChange={(e) => {
+                setScaleId(e.target.value);
+                setScaleEnabled(true);
+              }}
+              className="desk-input w-full px-2.5 py-1.5 text-xs"
+            >
+              {SCALES_AND_ARPEGGIOS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  [{s.level}] {s.ptName}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
+
+        {activeScaleDef && (
+          <div className="desk-card-muted mt-2.5 p-2 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span className="desk-muted">{activeScaleDef.description}</span>
+            <span
+              className="desk-card shrink-0 font-mono text-[11px] px-2 py-0.5"
+              style={{ color: 'var(--accent)' }}
+            >
+              {activeScaleDef.intervalLabels.join(' - ')}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

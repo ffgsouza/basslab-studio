@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -15,7 +16,12 @@ import {
   CurriculumLevel,
 } from '../curriculum/academicCurriculum';
 import { BassLabStore } from '../curriculum/progressStore';
-import { CIFRA_SAMPLES, CifraSample, generateBasslineFromChords, parseCifraText } from '../music/cifraParser';
+import {
+  CIFRA_SAMPLES,
+  CifraSample,
+  generateBasslineFromChords,
+  parseCifraText,
+} from '../music/cifraParser';
 import { parseAsciiTab, TAB_SAMPLES, TabSample } from '../music/tabParser';
 import { BassTuning, PlayableSong } from '../music/types';
 
@@ -96,180 +102,207 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
     onSelectPresetSong(song);
   };
 
-  const content = (
+  const q = query.trim().toLowerCase();
+  const filteredCifras = CIFRA_SAMPLES.filter(
+    (s) => !q || s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q)
+  );
+  const filteredTabs = TAB_SAMPLES.filter(
+    (s) => !q || s.title.toLowerCase().includes(q)
+  );
+
+  const asideContent = (
     <aside
-      aria-label="Explorador de Lições e Músicas"
-      className="flex h-full w-[270px] lg:w-[258px] flex-col border-r border-stone-800 bg-stone-950/95 text-stone-200"
+      aria-label="Biblioteca de Lições e Músicas"
+      className="desk-surface flex h-full w-[264px] shrink-0 flex-col border-r select-none"
     >
       {/* Panel Header */}
-      <div className="flex h-9 shrink-0 items-center justify-between border-b border-stone-800 bg-stone-900/70 px-3">
-        <div className="flex items-center gap-1.5">
-          <FolderOpen className="h-3.5 w-3.5 text-amber-400" />
-          <span className="text-[11px] font-bold uppercase tracking-wider text-stone-300">
-            Explorador
-          </span>
+      <div className="desk-panel-header flex h-9 shrink-0 items-center justify-between px-3">
+        <div className="flex items-center gap-1.5 text-xs font-semibold">
+          <FolderOpen className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+          <span>Biblioteca</span>
         </div>
         <button
           type="button"
           onClick={onClose}
-          title="Recolher Explorador"
-          className="flex h-6 w-6 items-center justify-center rounded border border-stone-700/80 bg-stone-900 text-stone-400 hover:bg-stone-800 hover:text-white cursor-pointer"
+          title="Recolher Biblioteca"
+          className="desk-muted hover:opacity-80 p-0.5 rounded"
         >
           <PanelLeftClose className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      {/* Search Box */}
-      <div className="border-b border-stone-800/80 p-2">
+      {/* Filter */}
+      <div className="p-2 border-b desk-border-subtle">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-stone-500" />
+          <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 desk-dim" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filtrar lição ou ritmo..."
-            className="w-full rounded-lg border border-stone-800 bg-stone-900 py-1.5 pl-8 pr-2 text-xs text-stone-100 placeholder:text-stone-500 outline-none focus:border-amber-500"
+            placeholder="Buscar lição ou cifra..."
+            className="desk-input w-full pl-8 pr-2 py-1 text-xs"
           />
         </div>
       </div>
 
       {/* Scrollable Tree */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-2 text-xs">
-        {LEVELS.map((level) => {
-          const items = filteredLessons.filter((l) => l.level === level);
-          if (items.length === 0) return null;
-          const expanded = query.trim().length > 0 || Boolean(openGroups[level]);
-          const doneInLevel = items.filter((l) => store.lessons[l.id]?.completed).length;
+      <div className="flex-1 overflow-y-auto p-2 space-y-1.5 text-xs">
+        {LEVELS.map((lvl) => {
+          const items = filteredLessons.filter((l) => l.level === lvl);
+          if (q && items.length === 0) return null;
+          const expanded = q ? true : !!openGroups[lvl];
+          const doneCount = items.filter((l) => store.lessons[l.id]?.completed).length;
 
           return (
-            <div key={level} className="space-y-1">
+            <div key={lvl}>
               <button
                 type="button"
-                onClick={() => toggleGroup(level)}
-                className="flex w-full items-center justify-between rounded-md px-1.5 py-1 text-left text-[11px] font-bold uppercase tracking-wide text-stone-400 hover:bg-stone-900 hover:text-stone-200 cursor-pointer"
+                onClick={() => toggleGroup(lvl)}
+                className="desk-hover flex w-full items-center justify-between rounded px-1.5 py-1 text-left font-semibold"
               >
-                <span className="flex items-center gap-1 truncate">
+                <span className="flex items-center gap-1.5 min-w-0">
                   {expanded ? (
-                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                    <ChevronDown className="h-3.5 w-3.5 desk-dim shrink-0" />
                   ) : (
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                    <ChevronRight className="h-3.5 w-3.5 desk-dim shrink-0" />
                   )}
-                  <span className="truncate">{level}</span>
+                  <BookOpen className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span className="truncate">{lvl}</span>
                 </span>
-                <span className="font-mono text-[10px] text-stone-500">
-                  {doneInLevel}/{items.length}
+                <span className="font-mono text-[10px] desk-muted shrink-0">
+                  {doneCount}/{items.length}
                 </span>
               </button>
 
               {expanded && (
-                <ul className="space-y-0.5 pl-2">
+                <div className="mt-0.5 space-y-0.5 pl-4">
                   {items.map((lesson) => {
-                    const isActive = activeLessonId === lesson.id;
-                    const done = Boolean(store.lessons[lesson.id]?.completed);
+                    const selected = activeLessonId === lesson.id;
+                    const done = !!store.lessons[lesson.id]?.completed;
                     return (
-                      <li key={lesson.id}>
-                        <button
-                          type="button"
-                          onClick={() => onSelectLesson(lesson)}
-                          className={`flex w-full items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5 text-left transition-colors cursor-pointer ${
-                            isActive
-                              ? 'border-amber-500/50 bg-amber-500/15 text-amber-200 font-semibold'
-                              : 'border-transparent text-stone-300 hover:bg-stone-900 hover:text-white'
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-mono text-[10px] text-amber-400 w-4 shrink-0">
-                              {lesson.number}.
-                            </span>
-                            <span className="truncate text-[11.5px]">{lesson.title}</span>
-                          </span>
-                          {done && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />}
-                        </button>
-                      </li>
+                      <button
+                        key={lesson.id}
+                        type="button"
+                        onClick={() => onSelectLesson(lesson)}
+                        className="flex w-full items-center justify-between gap-1.5 rounded px-2 py-1 text-left transition-colors"
+                        style={
+                          selected
+                            ? {
+                                backgroundColor: 'var(--accent-soft)',
+                                color: 'var(--accent)',
+                                fontWeight: 600,
+                              }
+                            : undefined
+                        }
+                      >
+                        <span className="truncate">
+                          {lesson.number}. {lesson.title}
+                        </span>
+                        {done && (
+                          <CheckCircle2
+                            className="h-3 w-3 shrink-0"
+                            style={{ color: 'var(--success)' }}
+                          />
+                        )}
+                      </button>
                     );
                   })}
-                </ul>
+                </div>
               )}
             </div>
           );
         })}
 
-        {/* Ready-to-play Cifras & Tabs */}
-        {!query.trim() && (
-          <div className="pt-2 border-t border-stone-800/80 space-y-1">
+        {/* Presets: Cifras & Riffs */}
+        <div>
             <button
               type="button"
               onClick={() => toggleGroup('presets')}
-              className="flex w-full items-center justify-between rounded-md px-1.5 py-1 text-left text-[11px] font-bold uppercase tracking-wide text-stone-400 hover:bg-stone-900 hover:text-stone-200 cursor-pointer"
+              className="desk-hover flex w-full items-center justify-between rounded px-1.5 py-1 text-left font-semibold"
             >
-              <span className="flex items-center gap-1">
-                {openGroups.presets ? (
-                  <ChevronDown className="h-3.5 w-3.5 text-amber-400" />
-                ) : (
-                  <ChevronRight className="h-3.5 w-3.5" />
-                )}
-                Cifras &amp; Tabs Prontas
-              </span>
-              <span className="font-mono text-[10px] text-stone-500">
-                {CIFRA_SAMPLES.length + TAB_SAMPLES.length}
-              </span>
-            </button>
+            <span className="flex items-center gap-1.5">
+              {openGroups.presets || q ? (
+                <ChevronDown className="h-3.5 w-3.5 desk-dim" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5 desk-dim" />
+              )}
+              <Music className="h-3.5 w-3.5" style={{ color: 'var(--primary-action)' }} />
+              <span>Repertório & Riffs</span>
+            </span>
+            <span className="font-mono text-[10px] desk-muted">
+              {filteredCifras.length + filteredTabs.length}
+            </span>
+          </button>
 
-            {openGroups.presets && (
-              <ul className="space-y-0.5 pl-2">
-                {CIFRA_SAMPLES.map((s) => (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      onClick={() => handleLoadCifraSample(s)}
-                      className={`flex w-full items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-[11.5px] cursor-pointer ${
-                        activeSongTitle === s.title && !activeLessonId
-                          ? 'border-amber-500/50 bg-amber-500/15 text-amber-200 font-semibold'
-                          : 'border-transparent text-stone-300 hover:bg-stone-900 hover:text-white'
-                      }`}
-                    >
-                      <Music className="h-3 w-3 shrink-0 text-amber-400" />
-                      <span className="truncate">{s.title}</span>
-                    </button>
-                  </li>
-                ))}
-                {TAB_SAMPLES.map((s) => (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      onClick={() => handleLoadTabSample(s)}
-                      className={`flex w-full items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-[11.5px] cursor-pointer ${
-                        activeSongTitle === s.title && !activeLessonId
-                          ? 'border-amber-500/50 bg-amber-500/15 text-amber-200 font-semibold'
-                          : 'border-transparent text-stone-300 hover:bg-stone-900 hover:text-white'
-                      }`}
-                    >
-                      <FileCode2 className="h-3 w-3 shrink-0 text-sky-400" />
-                      <span className="truncate">{s.title}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
+          {(openGroups.presets || q) && (
+            <div className="mt-0.5 space-y-0.5 pl-4">
+              {filteredCifras.map((sample) => {
+                const selected = !activeLessonId && activeSongTitle === sample.title;
+                return (
+                  <button
+                    key={sample.id}
+                    type="button"
+                    onClick={() => handleLoadCifraSample(sample)}
+                    className="flex w-full flex-col rounded px-2 py-1 text-left transition-colors"
+                    style={
+                      selected
+                        ? {
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--accent)',
+                            fontWeight: 600,
+                          }
+                        : undefined
+                    }
+                  >
+                    <span className="truncate">{sample.title}</span>
+                    <span className="text-[10px] desk-dim truncate">
+                      Cifra · {sample.artist} · {sample.bpm} BPM
+                    </span>
+                  </button>
+                );
+              })}
+
+              {filteredTabs.map((sample) => {
+                const selected = !activeLessonId && activeSongTitle === sample.title;
+                return (
+                  <button
+                    key={sample.id}
+                    type="button"
+                    onClick={() => handleLoadTabSample(sample)}
+                    className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left transition-colors"
+                    style={
+                      selected
+                        ? {
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--accent)',
+                            fontWeight: 600,
+                          }
+                        : undefined
+                    }
+                  >
+                    <FileCode2 className="h-3 w-3 shrink-0 desk-dim" />
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate">{sample.title}</span>
+                      <span className="block text-[10px] desk-dim truncate">
+                        Tab · {sample.bpm} BPM
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </aside>
   );
 
   return (
     <>
-      {/* Desktop docked left panel */}
-      <div className="hidden lg:flex h-full shrink-0">{content}</div>
-
-      {/* Tablet / small-screen slide-over drawer */}
+      <div className="hidden lg:flex h-full shrink-0">{asideContent}</div>
       <div className="fixed inset-0 z-50 flex lg:hidden">
-        <div
-          className="fixed inset-0 bg-black/65 backdrop-blur-xs"
-          onClick={onClose}
-          aria-hidden="true"
-        />
-        <div className="relative z-10 h-full shadow-2xl">{content}</div>
+        <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+        <div className="relative z-10 h-full">{asideContent}</div>
       </div>
     </>
   );

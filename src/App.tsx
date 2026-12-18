@@ -11,6 +11,7 @@ import { SimulatorView } from './components/SimulatorView';
 import { SongImporterView } from './components/SongImporterView';
 import { ACADEMIC_CURRICULUM, AcademicLesson } from './curriculum/academicCurriculum';
 import {
+  AppThemeId,
   BassLabStore,
   loadStore,
   recordLessonResult,
@@ -42,6 +43,12 @@ export const App: React.FC = () => {
   // Active study / song
   const [rawSong, setRawSong] = useState<PlayableSong>(ACADEMIC_CURRICULUM[0].song);
   const [activeLessonId, setActiveLessonId] = useState<string | null>(ACADEMIC_CURRICULUM[0].id);
+
+  const activeTheme: AppThemeId = store.preferences.theme ?? 'claro';
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = activeTheme;
+  }, [activeTheme]);
   const [simTelemetry, setSimTelemetry] = useState<{
     hits: number;
     mistakes: number;
@@ -216,7 +223,7 @@ export const App: React.FC = () => {
   );
 
   return (
-    <div className="h-screen w-screen overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_26px] bg-stone-950 text-stone-100">
+    <div className="desk-shell h-screen w-screen overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_26px]">
       {/* Top Desktop Titlebar + Collapsible Ribbon */}
       <DesktopRibbon
         activeTab={activeTab}
@@ -240,6 +247,8 @@ export const App: React.FC = () => {
         aiConfigured={isAIConfigured(aiConfig)}
         ribbonCollapsed={ribbonCollapsed}
         onToggleRibbonCollapsed={() => setRibbonCollapsed((c) => !c)}
+        theme={activeTheme}
+        onChangeTheme={(theme) => setStore((prev) => updatePreferences(prev, { theme }))}
       />
 
       {/* Desktop Body: Left Explorer + Center Workspace + Resizable Right AI Agent */}

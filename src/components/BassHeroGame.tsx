@@ -581,16 +581,19 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
   const stars = accuracy >= 90 ? 3 : accuracy >= 75 ? 2 : 1;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Top Game Controls Bar */}
-      <div className="rounded-2xl border border-stone-800 bg-stone-900/75 p-4 space-y-3">
+      <div className="desk-card p-3.5 space-y-3">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+              <span
+                className="text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--accent)' }}
+              >
                 Bass Hero Minigame
               </span>
-              <h2 className="text-lg font-bold text-stone-100">{song.title}</h2>
+              <h2 className="text-base sm:text-lg font-semibold">{song.title}</h2>
             </div>
 
             <select
@@ -600,7 +603,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
                 const found = ACADEMIC_CURRICULUM.find((l) => l.id === e.target.value);
                 if (found) onSelectSong(found.song);
               }}
-              className="rounded-lg border border-stone-700 bg-stone-950 px-2.5 py-1.5 text-xs text-stone-200 outline-none focus:border-amber-500"
+              className="desk-input px-2.5 py-1.5 text-xs"
             >
               {song.source !== 'lesson' && (
                 <option value="custom">Música Atual ({song.title})</option>
@@ -613,7 +616,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
             </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
@@ -623,16 +626,16 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
                   setIsPlaying((p) => !p);
                 }
               }}
-              className="flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-stone-950 hover:bg-emerald-400 cursor-pointer"
+              className="desk-btn-primary flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold"
             >
-              {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               {isPlaying ? 'Pausar' : isFinished ? 'Jogar Novamente' : 'Iniciar'}
             </button>
 
             <button
               type="button"
               onClick={() => resetGame(false)}
-              className="flex items-center gap-1 rounded-xl border border-stone-700 bg-stone-950 px-3 py-2 text-xs text-stone-200 hover:bg-stone-800 cursor-pointer"
+              className="desk-btn flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reiniciar
@@ -641,10 +644,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
             <button
               type="button"
               onClick={() => setGuideSynthOn((g) => !g)}
-              className={`flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer ${
-                guideSynthOn
-                  ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
-                  : 'border-stone-700 bg-stone-950 text-stone-400'
+              className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium ${
+                guideSynthOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
               }`}
             >
               {guideSynthOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
@@ -654,10 +655,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
             <button
               type="button"
               onClick={() => setMetronomeOn((m) => !m)}
-              className={`rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer ${
-                metronomeOn
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                  : 'border-stone-700 bg-stone-950 text-stone-400'
+              className={`px-2.5 py-1.5 text-xs font-medium ${
+                metronomeOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
               }`}
             >
               Metrônomo
@@ -666,10 +665,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
             <button
               type="button"
               onClick={() => setAutoDemo((d) => !d)}
-              className={`flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-medium cursor-pointer ${
-                autoDemo
-                  ? 'border-violet-500/40 bg-violet-500/15 text-violet-300'
-                  : 'border-stone-700 bg-stone-950 text-stone-400'
+              className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium ${
+                autoDemo ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
               }`}
             >
               <Bot className="h-3.5 w-3.5" />
@@ -679,16 +676,16 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
             <button
               type="button"
               onClick={onBackToSimulator}
-              className="flex items-center gap-1 rounded-xl border border-stone-700 bg-stone-800 px-3 py-2 text-xs font-medium text-stone-200 hover:bg-stone-700 cursor-pointer"
+              className="desk-btn flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium"
             >
-              <Guitar className="h-3.5 w-3.5 text-amber-400" />
+              <Guitar className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
               Ver no Braço
             </button>
           </div>
         </div>
 
         {/* Dedicated Live Speed & Drum Loop Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-800 pt-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t desk-border-subtle pt-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <SpeedControl
               baseBpm={song.bpm}
@@ -704,16 +701,16 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
               compact
             />
           </div>
-          <span className="text-[11px] text-stone-400">
+          <span className="text-[11px] desk-muted">
             Ajuste velocidade (25%–150%) e bateria ao vivo sem perder a pontuação.
           </span>
         </div>
       </div>
 
       {/* Main Game Arena */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Highway Canvas */}
-        <div className="lg:col-span-9 relative rounded-2xl border border-stone-800 bg-stone-950 overflow-hidden shadow-2xl">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+        {/* Highway Canvas (Kept as high-contrast dark hardware surface) */}
+        <div className="lg:col-span-9 relative rounded-md border desk-border bg-stone-950 overflow-hidden shadow-md">
           {/* Top HUD Overlay */}
           <div className="pointer-events-none absolute top-3 left-3 right-3 z-20 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -789,50 +786,54 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
 
           {/* End-of-Song Summary Modal */}
           {isFinished && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center bg-stone-950/85 backdrop-blur-sm p-4">
-              <div className="w-full max-w-md rounded-2xl border border-amber-500/40 bg-stone-900 p-6 text-center shadow-2xl">
-                <Award className="mx-auto h-12 w-12 text-amber-400 mb-2" />
-                <h3 className="text-xl font-black text-stone-100">Música Concluída!</h3>
-                <p className="text-xs text-stone-400 mt-1">{song.title}</p>
+            <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+              <div className="desk-card w-full max-w-md p-6 text-center shadow-2xl">
+                <Award className="mx-auto h-11 w-11 mb-2" style={{ color: 'var(--accent)' }} />
+                <h3 className="text-lg font-bold">Música Concluída!</h3>
+                <p className="text-xs desk-muted mt-1">{song.title}</p>
 
                 <div className="my-4 flex justify-center gap-2">
                   {[1, 2, 3].map((s) => (
                     <Star
                       key={s}
-                      className={`h-8 w-8 ${
-                        s <= stars ? 'fill-amber-400 text-amber-400' : 'text-stone-700'
+                      className={`h-7 w-7 ${
+                        s <= stars ? 'fill-amber-400 text-amber-400' : 'desk-dim'
                       }`}
                     />
                   ))}
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 rounded-xl bg-stone-950 p-3 text-xs font-mono mb-5">
+                <div className="desk-card-muted grid grid-cols-3 gap-2 p-3 text-xs font-mono mb-4">
                   <div>
-                    <span className="block text-stone-500">Pontos</span>
-                    <span className="text-base font-bold text-amber-400">{score}</span>
+                    <span className="block desk-dim">Pontos</span>
+                    <span className="text-base font-bold" style={{ color: 'var(--accent)' }}>
+                      {score}
+                    </span>
                   </div>
                   <div>
-                    <span className="block text-stone-500">Precisão</span>
-                    <span className="text-base font-bold text-emerald-400">{accuracy}%</span>
+                    <span className="block desk-dim">Precisão</span>
+                    <span className="text-base font-bold" style={{ color: 'var(--success)' }}>
+                      {accuracy}%
+                    </span>
                   </div>
                   <div>
-                    <span className="block text-stone-500">Max Combo</span>
-                    <span className="text-base font-bold text-sky-400">{maxCombo}x</span>
+                    <span className="block desk-dim">Max Combo</span>
+                    <span className="text-base font-bold">{maxCombo}x</span>
                   </div>
                 </div>
 
-                <div className="flex gap-2.5">
+                <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => resetGame(true)}
-                    className="flex-1 rounded-xl bg-amber-500 py-2.5 text-xs font-bold text-stone-950 hover:bg-amber-400 cursor-pointer"
+                    className="desk-btn-primary flex-1 py-2 text-xs font-semibold"
                   >
                     Tocar Novamente
                   </button>
                   <button
                     type="button"
                     onClick={onBackToSimulator}
-                    className="flex-1 rounded-xl border border-stone-700 bg-stone-800 py-2.5 text-xs font-bold text-stone-100 hover:bg-stone-700 cursor-pointer"
+                    className="desk-btn flex-1 py-2 text-xs font-medium"
                   >
                     Voltar ao Simulador
                   </button>
@@ -843,46 +844,49 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
         </div>
 
         {/* Right Side Guide Panel */}
-        <div className="lg:col-span-3 rounded-2xl border border-stone-800 bg-stone-900/60 p-4 flex flex-col justify-between gap-4">
-          <div className="space-y-4">
+        <div className="lg:col-span-3 desk-card p-3.5 flex flex-col justify-between gap-3">
+          <div className="space-y-3">
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+              <h3
+                className="text-xs font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--accent)' }}
+              >
                 Como Jogar
               </h3>
-              <ul className="mt-2 space-y-2 text-xs text-stone-300 leading-relaxed">
+              <ul className="mt-2 space-y-2 text-xs desk-muted leading-relaxed">
                 <li>
-                  <strong className="text-stone-100">1. Contrabaixo Real:</strong> Clique em{' '}
-                  <em>Ativar Mic / P10</em> no topo. Quando a bolinha cruzar a linha dourada, toque a casa
-                  indicada no seu baixo!
+                  <strong style={{ color: 'var(--text)' }}>1. Contrabaixo Real:</strong> Clique em{' '}
+                  <em>Ativar Mic</em> no topo. Quando a bolinha cruzar a linha dourada, toque a casa
+                  indicada no seu baixo.
                 </li>
                 <li>
-                  <strong className="text-stone-100">2. Sem o baixo por perto?</strong> Use as teclas{' '}
-                  <code className="rounded bg-stone-800 px-1 font-mono text-amber-300">
+                  <strong style={{ color: 'var(--text)' }}>2. Sem o baixo por perto?</strong> Use as teclas{' '}
+                  <code className="desk-card-muted px-1 font-mono" style={{ color: 'var(--accent)' }}>
                     {keyLabels.join(' ')}
                   </code>{' '}
-                  (ou <code className="rounded bg-stone-800 px-1 font-mono">A S D F</code>) ou toque nos
-                  botões coloridos abaixo da pista!
+                  (ou <code className="desk-card-muted px-1 font-mono">A S D F</code>) ou toque nos
+                  botões abaixo da pista.
                 </li>
                 <li>
-                  <strong className="text-stone-100">3. Controle de Velocidade:</strong> Reduza para 50% ou
+                  <strong style={{ color: 'var(--text)' }}>3. Controle de Velocidade:</strong> Reduza para 50% ou
                   75% e use <em>Demo Auto</em> para estudar o groove antes de acelerar para 100%.
                 </li>
               </ul>
             </div>
 
-            <div className="rounded-xl border border-stone-800 bg-stone-950 p-3">
-              <span className="text-[11px] font-bold uppercase text-stone-400 block mb-2">
+            <div className="desk-card-muted p-2.5">
+              <span className="text-[11px] font-semibold uppercase desk-muted block mb-1.5">
                 Próximas Notas
               </span>
-              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+              <div className="space-y-1 max-h-48 overflow-y-auto">
                 {song.notes.slice(0, 10).map((n, i) => (
                   <div
                     key={n.id}
-                    className="flex items-center justify-between text-xs font-mono border-b border-stone-900 pb-1"
+                    className="flex items-center justify-between text-xs font-mono border-b desk-border-subtle pb-1"
                   >
-                    <span className="text-stone-500">#{i + 1}</span>
-                    <span className="font-bold text-stone-200">{midiToNoteName(n.midi)}</span>
-                    <span className="text-amber-300">
+                    <span className="desk-dim">#{i + 1}</span>
+                    <span className="font-semibold">{midiToNoteName(n.midi)}</span>
+                    <span style={{ color: 'var(--accent)' }}>
                       {tuning.strings[n.stringIndex]?.shortName} : Casa {n.fret}
                     </span>
                   </div>
@@ -891,8 +895,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
             </div>
           </div>
 
-          <div className="rounded-xl bg-stone-950 border border-stone-800 p-3 text-[11px] text-stone-400">
-            Atalho: pressione <kbd className="rounded bg-stone-800 px-1.5 py-0.5 text-stone-200">Espaço</kbd> para
+          <div className="desk-card-muted p-2.5 text-[11px] desk-muted">
+            Atalho: pressione <kbd className="desk-card px-1.5 py-0.5 font-mono">Espaço</kbd> para
             pausar ou iniciar.
           </div>
         </div>

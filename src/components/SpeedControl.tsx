@@ -26,24 +26,29 @@ export const SpeedControl: React.FC<SpeedControlProps> = ({
 
   return (
     <div
-      className={`flex flex-wrap items-center gap-2 rounded-xl border border-stone-700/90 bg-stone-950/90 ${
-        compact ? 'px-2.5 py-1.5' : 'px-3 py-2'
+      className={`desk-card-muted flex flex-wrap items-center gap-2 ${
+        compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
       }`}
     >
       <div className="flex items-center gap-1.5 text-xs">
-        <Gauge className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-        <span className="text-stone-400 font-medium hidden sm:inline">Velocidade</span>
-        <span className="font-mono font-bold text-amber-300 min-w-[42px] text-right">{pct}%</span>
-        <span className="font-mono text-[11px] text-stone-400">({effectiveBpm} BPM)</span>
+        <Gauge className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+        <span className="desk-muted font-medium hidden sm:inline">Velocidade</span>
+        <span
+          className="font-mono font-bold min-w-[40px] text-right"
+          style={{ color: 'var(--accent)' }}
+        >
+          {pct}%
+        </span>
+        <span className="font-mono text-[11px] desk-dim">({effectiveBpm} BPM)</span>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1">
         <button
           type="button"
           onClick={() => onChange(clampSpeed(speed - 0.05))}
           title="Diminuir velocidade em 5%"
           aria-label="Diminuir velocidade"
-          className="flex h-6 w-6 items-center justify-center rounded-md border border-stone-700 bg-stone-900 text-stone-300 hover:bg-stone-800 hover:text-white cursor-pointer"
+          className="desk-btn flex h-6 w-6 items-center justify-center"
         >
           <Minus className="h-3 w-3" />
         </button>
@@ -56,7 +61,8 @@ export const SpeedControl: React.FC<SpeedControlProps> = ({
           step={0.05}
           value={speed}
           onChange={(e) => onChange(clampSpeed(parseFloat(e.target.value)))}
-          className="w-24 sm:w-28 accent-amber-500 cursor-pointer"
+          className="w-20 sm:w-24 cursor-pointer"
+          style={{ accentColor: 'var(--accent)' }}
         />
 
         <button
@@ -64,7 +70,7 @@ export const SpeedControl: React.FC<SpeedControlProps> = ({
           onClick={() => onChange(clampSpeed(speed + 0.05))}
           title="Aumentar velocidade em 5%"
           aria-label="Aumentar velocidade"
-          className="flex h-6 w-6 items-center justify-center rounded-md border border-stone-700 bg-stone-900 text-stone-300 hover:bg-stone-800 hover:text-white cursor-pointer"
+          className="desk-btn flex h-6 w-6 items-center justify-center"
         >
           <Plus className="h-3 w-3" />
         </button>
@@ -78,11 +84,21 @@ export const SpeedControl: React.FC<SpeedControlProps> = ({
               key={preset}
               type="button"
               onClick={() => onChange(preset)}
-              className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] transition-colors cursor-pointer ${
+              className="rounded px-1.5 py-0.5 font-mono text-[11px] border transition-colors"
+              style={
                 active
-                  ? 'bg-amber-500 text-stone-950 font-bold'
-                  : 'bg-stone-900 text-stone-400 hover:bg-stone-800 hover:text-stone-200 border border-stone-800'
-              }`}
+                  ? {
+                      backgroundColor: 'var(--accent)',
+                      color: 'var(--accent-text)',
+                      borderColor: 'transparent',
+                      fontWeight: 700,
+                    }
+                  : {
+                      backgroundColor: 'var(--surface)',
+                      color: 'var(--text-muted)',
+                      borderColor: 'var(--border)',
+                    }
+              }
             >
               {preset}x
             </button>

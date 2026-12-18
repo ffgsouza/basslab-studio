@@ -337,11 +337,12 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
             }
           }}
           title={`Ir para ${p.symbol}`}
-          className={`inline-block rounded-md px-1.5 py-0.5 font-mono font-extrabold transition-all cursor-pointer ${
+          className="inline-block rounded px-1.5 py-0.5 font-mono font-bold transition-all cursor-pointer"
+          style={
             isCurrentChord
-              ? 'bg-amber-500 text-stone-950 shadow-md shadow-amber-500/30 scale-105'
-              : 'text-amber-400 hover:bg-amber-500/20'
-          }`}
+              ? { backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }
+              : { color: 'var(--accent)' }
+          }
         >
           {p.symbol}
         </button>
@@ -352,30 +353,33 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
   };
 
   return (
-    <div className="rounded-2xl border border-stone-800 bg-stone-900/75 p-4 flex flex-col gap-3.5 shadow-xl">
+    <div className="desk-card p-3.5 flex flex-col gap-3">
       {/* Header + Stage Mode */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
-            <span className="rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+            <span
+              className="rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
+              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+            >
               Player ao Vivo
             </span>
-            <h3 className="text-sm sm:text-base font-bold text-stone-100 truncate max-w-[280px] sm:max-w-md">
+            <h3 className="text-sm sm:text-base font-semibold truncate max-w-[280px] sm:max-w-md">
               {song.title}
             </h3>
           </div>
-          <p className="text-[11px] text-stone-400 mt-0.5">
+          <p className="text-[11px] desk-muted mt-0.5">
             Escute a harmonia + linha de baixo e acompanhe a rolagem automática em tempo real ({tuning.shortLabel})
           </p>
         </div>
 
         <div className="flex items-center gap-1.5">
           {hasCifraLines && (
-            <div className="flex items-center rounded-lg border border-stone-700 bg-stone-950 p-0.5 text-[11px]">
+            <div className="desk-card-muted flex items-center p-0.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => setFontScale((f) => (f === 'lg' ? 'md' : 'sm'))}
-                className="px-2 py-1 text-stone-300 hover:text-white cursor-pointer"
+                className="desk-hover rounded px-2 py-1 desk-muted"
                 title="Diminuir fonte da cifra"
               >
                 A-
@@ -383,7 +387,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
               <button
                 type="button"
                 onClick={() => setFontScale((f) => (f === 'sm' ? 'md' : 'lg'))}
-                className="px-2 py-1 text-stone-300 hover:text-white cursor-pointer"
+                className="desk-hover rounded px-2 py-1 desk-muted"
                 title="Aumentar fonte da cifra"
               >
                 A+
@@ -394,10 +398,8 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
           <button
             type="button"
             onClick={onToggleStageMode}
-            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
-              stageMode
-                ? 'border-amber-500 bg-amber-500/15 text-amber-300'
-                : 'border-stone-700 bg-stone-950 text-stone-300 hover:bg-stone-800'
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium ${
+              stageMode ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
             }`}
           >
             {stageMode ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -407,7 +409,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
       </div>
 
       {/* Transport & Speed Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-stone-800 bg-stone-950/75 p-2.5">
+      <div className="desk-card-muted flex flex-wrap items-center justify-between gap-2 p-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -417,13 +419,11 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
               }
               setIsPlaying((p) => !p);
             }}
-            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow cursor-pointer ${
-              isPlaying
-                ? 'bg-amber-400 text-stone-950 hover:bg-amber-300'
-                : 'bg-emerald-500 text-stone-950 hover:bg-emerald-400'
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md ${
+              isPlaying ? 'desk-btn-accent' : 'desk-btn-primary'
             }`}
           >
-            {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
             {isPlaying ? 'Pausar' : 'Ouvir & Acompanhar'}
           </button>
 
@@ -434,7 +434,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
               seekToBeat(0);
             }}
             title="Voltar ao início"
-            className="rounded-xl border border-stone-700 bg-stone-900 p-2 text-stone-300 hover:bg-stone-800 cursor-pointer"
+            className="desk-btn p-1.5 desk-muted"
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
@@ -442,10 +442,8 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
           <button
             type="button"
             onClick={() => setLoopOn((l) => !l)}
-            className={`flex items-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-medium cursor-pointer ${
-              loopOn
-                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                : 'border-stone-700 bg-stone-900 text-stone-400 hover:text-stone-200'
+            className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium ${
+              loopOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
             }`}
           >
             <Repeat className="h-3.5 w-3.5" />
@@ -467,10 +465,8 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
           <button
             type="button"
             onClick={() => setHarmonyOn((h) => !h)}
-            className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-medium cursor-pointer ${
-              harmonyOn
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                : 'border-stone-700 bg-stone-950 text-stone-400'
+            className={`flex items-center gap-1 px-2.5 py-1 font-medium ${
+              harmonyOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
             }`}
           >
             <Music className="h-3.5 w-3.5" />
@@ -481,10 +477,8 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
         <button
           type="button"
           onClick={() => setBassGuideOn((b) => !b)}
-          className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-medium cursor-pointer ${
-            bassGuideOn
-              ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
-              : 'border-stone-700 bg-stone-950 text-stone-400'
+          className={`flex items-center gap-1 px-2.5 py-1 font-medium ${
+            bassGuideOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
           }`}
         >
           {bassGuideOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
@@ -494,10 +488,8 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
         <button
           type="button"
           onClick={() => setMetronomeOn((m) => !m)}
-          className={`rounded-lg border px-2.5 py-1.5 font-medium cursor-pointer ${
-            metronomeOn
-              ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-              : 'border-stone-700 bg-stone-950 text-stone-400'
+          className={`px-2.5 py-1 font-medium ${
+            metronomeOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
           }`}
         >
           Metrônomo
@@ -514,10 +506,8 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
         <button
           type="button"
           onClick={() => setAutoScroll((a) => !a)}
-          className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-medium cursor-pointer ${
-            autoScroll
-              ? 'border-violet-500/40 bg-violet-500/15 text-violet-300'
-              : 'border-stone-700 bg-stone-950 text-stone-400'
+          className={`flex items-center gap-1 px-2.5 py-1 font-medium ${
+            autoScroll ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
           }`}
         >
           <ScrollText className="h-3.5 w-3.5" />
@@ -527,10 +517,8 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
         <button
           type="button"
           onClick={() => setShowMiniFretboard((v) => !v)}
-          className={`flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-medium cursor-pointer ${
-            showMiniFretboard
-              ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-              : 'border-stone-700 bg-stone-950 text-stone-400'
+          className={`flex items-center gap-1 px-2.5 py-1 font-medium ${
+            showMiniFretboard ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
           }`}
         >
           <Guitar className="h-3.5 w-3.5" />
@@ -538,12 +526,12 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
         </button>
 
         {song.source !== 'cifra' && chords.length > 0 && (
-          <div className="flex rounded-lg border border-stone-700 bg-stone-950 p-0.5">
+          <div className="desk-card-muted flex p-0.5 gap-0.5">
             <button
               type="button"
               onClick={() => setFileViewMode('chords')}
-              className={`rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer ${
-                fileViewMode === 'chords' ? 'bg-amber-500 text-stone-950 font-bold' : 'text-stone-300'
+              className={`rounded px-2 py-1 text-[11px] font-medium ${
+                fileViewMode === 'chords' ? 'desk-btn-accent font-semibold' : 'desk-muted'
               }`}
             >
               Cifras Detectadas
@@ -551,8 +539,8 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
             <button
               type="button"
               onClick={() => setFileViewMode('notes')}
-              className={`rounded-md px-2 py-1 text-[11px] font-medium cursor-pointer ${
-                fileViewMode === 'notes' ? 'bg-amber-500 text-stone-950 font-bold' : 'text-stone-300'
+              className={`rounded px-2 py-1 text-[11px] font-medium ${
+                fileViewMode === 'notes' ? 'desk-btn-accent font-semibold' : 'desk-muted'
               }`}
             >
               Notas
@@ -562,17 +550,20 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
       </div>
 
       {/* Live Chord + Beat + Fret Indicator Strip */}
-      <div className="rounded-xl border border-stone-800 bg-stone-950 p-3 space-y-2">
+      <div className="desk-card-muted p-2.5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             {currentChord && (
               <div className="flex items-center gap-2">
-                <span className="text-[11px] uppercase text-stone-400">Acorde:</span>
-                <span className="rounded-lg bg-amber-500 px-2.5 py-0.5 font-mono text-sm font-black text-stone-950">
+                <span className="text-[11px] uppercase desk-muted">Acorde:</span>
+                <span
+                  className="rounded px-2 py-0.5 font-mono text-sm font-bold"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
+                >
                   {currentChord.symbol}
                 </span>
                 {nextChord && (
-                  <span className="text-xs font-mono text-stone-500">
+                  <span className="text-xs font-mono desk-dim">
                     → {nextChord.symbol}
                   </span>
                 )}
@@ -584,20 +575,23 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
               {Array.from({ length: tsNum }, (_, idx) => (
                 <span
                   key={idx}
-                  className={`h-2.5 w-2.5 rounded-full transition-transform ${
-                    isPlaying && beatInBar === idx
-                      ? idx === 0
-                        ? 'bg-amber-400 scale-125'
-                        : 'bg-emerald-400 scale-110'
-                      : 'bg-stone-800'
-                  }`}
+                  className="h-2.5 w-2.5 rounded-full transition-transform"
+                  style={{
+                    backgroundColor:
+                      isPlaying && beatInBar === idx
+                        ? idx === 0
+                          ? 'var(--accent)'
+                          : 'var(--success)'
+                        : 'var(--border)',
+                    transform: isPlaying && beatInBar === idx ? 'scale(1.2)' : 'scale(1)',
+                  }}
                 />
               ))}
             </div>
           </div>
 
           {currentNote && (
-            <span className="font-mono text-xs text-amber-300 font-semibold">
+            <span className="font-mono text-xs font-semibold" style={{ color: 'var(--accent)' }}>
               Baixo: {midiToPtNoteName(currentNote.midi)} • Corda{' '}
               {tuning.strings[currentNote.stringIndex]?.shortName} • Casa {currentNote.fret} • Dedo{' '}
               {currentNote.finger === 0 ? '0' : currentNote.finger}
@@ -613,11 +607,12 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
             seekToBeat(frac * totalBeats);
           }}
           title="Clique para avançar ou voltar na música"
-          className="h-2 w-full rounded-full bg-stone-800 overflow-hidden cursor-pointer"
+          className="h-2 w-full rounded-full overflow-hidden cursor-pointer"
+          style={{ backgroundColor: 'var(--border)' }}
         >
           <div
-            className="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all duration-75"
-            style={{ width: `${progressPct}%` }}
+            className="h-full transition-all duration-75"
+            style={{ width: `${progressPct}%`, backgroundColor: 'var(--primary-action)' }}
           />
         </div>
       </div>
@@ -646,17 +641,20 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
       {/* Auto-Scrolling Cifra Viewport OR Tab/MIDI Note Stream */}
       <div
         ref={viewportRef}
-        className={`rounded-xl border border-stone-800 bg-stone-950/90 p-3.5 overflow-y-auto scroll-smooth ${
+        className={`desk-card-muted p-3 overflow-y-auto scroll-smooth ${
           stageMode ? 'max-h-[480px]' : 'max-h-[340px]'
         }`}
       >
         {hasCifraLines && effectiveParsedCifra ? (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             {effectiveParsedCifra.lines.map((line) => {
               if (line.type === 'section') {
                 return (
                   <div key={line.id} className="pt-2 first:pt-0">
-                    <span className="inline-block rounded-md bg-stone-800/90 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-300 border border-stone-700">
+                    <span
+                      className="desk-card inline-block px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--accent)' }}
+                    >
                       {line.sectionLabel}
                     </span>
                   </div>
@@ -665,7 +663,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
 
               if (line.type === 'lyric') {
                 return (
-                  <p key={line.id} className={`text-stone-300 leading-relaxed ${fontSizeClass}`}>
+                  <p key={line.id} className={`desk-muted leading-relaxed ${fontSizeClass}`}>
                     {line.lyricLine}
                   </p>
                 );
@@ -676,17 +674,18 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
                 <div
                   key={line.id}
                   data-line-id={line.id}
-                  className={`rounded-xl border px-3 py-2 transition-colors ${
+                  className="rounded-md border px-2.5 py-1.5 transition-colors"
+                  style={
                     isActiveLine
-                      ? 'border-amber-500/50 bg-amber-500/10'
-                      : 'border-transparent hover:bg-stone-900/60'
-                  }`}
+                      ? { backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)' }
+                      : { borderColor: 'transparent' }
+                  }
                 >
                   {renderChordLineTokens(line)}
                   {line.lyricLine && (
                     <p
                       className={`mt-1 font-mono whitespace-pre-wrap leading-relaxed ${fontSizeClass} ${
-                        isActiveLine ? 'text-stone-100 font-medium' : 'text-stone-300'
+                        isActiveLine ? 'font-medium' : 'desk-muted'
                       }`}
                     >
                       {line.lyricLine}
@@ -697,7 +696,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
             })}
           </div>
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {song.notes.map((n, idx) => {
               const isCurrent = idx === activeNoteIdx;
               const strName = tuning.strings[n.stringIndex]?.shortName ?? '?';
@@ -718,16 +717,15 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
                       });
                     }
                   }}
-                  className={`flex min-w-[78px] flex-col items-center rounded-xl border px-2.5 py-2 text-center transition-all cursor-pointer ${
+                  className="flex min-w-[74px] flex-col items-center rounded-md border px-2 py-1.5 text-center transition-colors"
+                  style={
                     isCurrent
-                      ? 'border-amber-400 bg-amber-500/20 shadow-md scale-105'
-                      : 'border-stone-800 bg-stone-900/80 hover:border-stone-600'
-                  }`}
+                      ? { backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)' }
+                      : { backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }
+                  }
                 >
-                  <span className="font-mono text-xs font-extrabold text-stone-100">
-                    {midiToNoteName(n.midi)}
-                  </span>
-                  <span className="font-mono text-[11px] text-amber-300">
+                  <span className="font-mono text-xs font-bold">{midiToNoteName(n.midi)}</span>
+                  <span className="font-mono text-[11px]" style={{ color: 'var(--accent)' }}>
                     {strName}:{n.fret} (D{n.finger})
                   </span>
                 </button>
@@ -738,20 +736,20 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
       </div>
 
       {/* Primary Launch Buttons */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-stone-800">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t desk-border">
         <button
           type="button"
           onClick={onOpenSimulator}
-          className="flex items-center justify-center gap-2 rounded-xl border border-stone-700 bg-stone-800 px-4 py-3 text-xs font-bold text-stone-100 hover:bg-stone-700 cursor-pointer"
+          className="desk-btn flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold"
         >
-          <Guitar className="h-4 w-4 text-amber-400" />
+          <Guitar className="h-4 w-4" style={{ color: 'var(--accent)' }} />
           Estudar no Simulador
         </button>
 
         <button
           type="button"
           onClick={onOpenMinigame}
-          className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-3 text-xs font-bold text-stone-950 shadow-lg shadow-amber-500/20 hover:brightness-110 cursor-pointer"
+          className="desk-btn-primary flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold"
         >
           <Gamepad2 className="h-4 w-4" />
           Jogar no Minigame

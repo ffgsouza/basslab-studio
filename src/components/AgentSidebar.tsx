@@ -176,69 +176,46 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
     onConfigChanged?.(updated);
   };
 
-  const panelBody = (
+  const renderSidebar = (mobile: boolean) => (
     <aside
-      aria-label="Professor IA de Contrabaixo"
-      className="flex h-full w-full flex-col border-l border-stone-800 bg-stone-950/95 text-stone-100"
+      aria-label="Professor de Contrabaixo IA"
+      style={mobile ? undefined : { width: `${width}px` }}
+      className={`desk-surface flex h-full shrink-0 flex-col border-l ${
+        mobile ? 'w-[360px] max-w-[92vw]' : ''
+      }`}
     >
-      {/* Compact Desktop Panel Header (.painel-topo) */}
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-stone-800 bg-stone-900/80 px-2.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-amber-400">
-            <Bot className="h-3.5 w-3.5" />
-          </div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-stone-300 truncate">
-            Professor IA
-          </span>
+      {/* Header */}
+      <div className="desk-panel-header flex h-9 shrink-0 items-center justify-between px-3">
+        <div className="flex items-center gap-1.5 text-xs font-semibold">
+          <Bot className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+          <span>Professor IA</span>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={toggleAutoSpeak}
-            title={config.autoSpeak ? 'Desativar voz automática' : 'Ativar voz automática (pt-BR)'}
-            className={`flex h-6 w-6 items-center justify-center rounded border cursor-pointer ${
-              config.autoSpeak
-                ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
-                : 'border-stone-700 bg-stone-900 text-stone-400 hover:text-stone-200'
-            }`}
+            title={config.autoSpeak ? 'Leitura automática ativada' : 'Ativar leitura automática'}
+            className="desk-btn p-1"
+            style={config.autoSpeak ? { color: 'var(--accent)', borderColor: 'var(--accent)' } : undefined}
           >
-            {config.autoSpeak ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+            {isSpeaking ? <Volume2 className="h-3.5 w-3.5 animate-pulse" /> : config.autoSpeak ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 desk-muted" />}
           </button>
-
-          {isSpeaking && (
-            <button
-              type="button"
-              onClick={stopSpeech}
-              className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-300 cursor-pointer"
-            >
-              Parar
-            </button>
-          )}
-
-          {messages.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                stopSpeech();
-                setMessages([]);
-              }}
-              title="Limpar conversa"
-              className="flex h-6 w-6 items-center justify-center rounded border border-stone-700 bg-stone-900 text-stone-400 hover:text-rose-300 cursor-pointer"
-            >
-              <Trash2 className="h-3 w-3" />
-            </button>
-          )}
 
           <button
             type="button"
-            onClick={() => setShowConfig((s) => !s)}
-            title="Configurar provedor e modelo de IA"
-            className={`flex h-6 w-6 items-center justify-center rounded border cursor-pointer ${
-              showConfig
-                ? 'border-amber-500 bg-amber-500 text-stone-950'
-                : 'border-stone-700 bg-stone-900 text-stone-300 hover:bg-stone-800'
-            }`}
+            onClick={() => setMessages([])}
+            title="Limpar conversa"
+            className="desk-btn p-1 desk-muted"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowConfig((v) => !v)}
+            title="Configurar modelo e chave API"
+            className={`desk-btn p-1 ${showConfig ? 'desk-btn-soft-accent' : ''}`}
           >
             <Settings2 className="h-3.5 w-3.5" />
           </button>
@@ -247,59 +224,58 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
             type="button"
             onClick={onClose}
             title="Recolher painel do Professor IA"
-            className="flex h-6 w-6 items-center justify-center rounded border border-stone-700 bg-stone-900 text-stone-400 hover:bg-stone-800 hover:text-white cursor-pointer"
+            className="desk-btn p-1 desk-muted"
           >
             <PanelRightClose className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Model Indicator Strip (.agente-modelo) */}
-      <div className="flex items-center justify-between gap-2 border-b border-stone-800/80 bg-stone-900/40 px-3 py-1 text-[11px] text-stone-400">
+      {/* Model strip */}
+      <div className="flex items-center justify-between gap-2 border-b desk-border-subtle px-3 py-1 text-[11px] desk-muted">
         <span className="truncate">
           {configured ? (
             <>
-              <span className="mr-1.5 inline-block rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+              <span
+                className="mr-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                style={{ backgroundColor: 'var(--success-soft)', color: 'var(--success)' }}
+              >
                 ATIVO
               </span>
-              <span className="font-mono text-stone-200">
+              <span className="font-mono">
                 {PROVIDER_NAMES[config.provider].split(' ')[0]} · {config.model}
               </span>
             </>
           ) : (
-            <span className="text-amber-300 font-medium">
+            <span style={{ color: 'var(--warning)' }} className="font-medium">
               Configure uma chave API ou proxy local para conversar
             </span>
           )}
         </span>
       </div>
 
-      {/* Live Context Chips (.agente-ctx) */}
-      <div className="flex flex-wrap gap-1 border-b border-stone-800/80 bg-stone-950 px-2.5 py-1.5 text-[10.5px]">
-        <span className="rounded-full border border-stone-700 bg-stone-900 px-2 py-0.5 text-stone-300">
-          {tuning.shortLabel}
-        </span>
-        <span className="rounded-full border border-stone-700 bg-stone-900 px-2 py-0.5 text-amber-300 truncate max-w-[165px]">
+      {/* Live Context Chips */}
+      <div className="flex flex-wrap gap-1 border-b desk-border-subtle px-2.5 py-1.5 text-[10.5px]">
+        <span className="desk-card-muted px-2 py-0.5">{tuning.shortLabel}</span>
+        <span
+          className="desk-card-muted px-2 py-0.5 truncate max-w-[165px]"
+          style={{ color: 'var(--accent)' }}
+        >
           {telemetry.songTitle}
         </span>
         {telemetry.currentNoteLabel && (
-          <span className="rounded-full border border-stone-700 bg-stone-900 px-2 py-0.5 font-mono text-sky-300">
+          <span className="desk-card-muted px-2 py-0.5 font-mono">
             Alvo: {telemetry.currentNoteLabel.split(' ')[0]}
           </span>
         )}
-        {telemetry.detectedNote && (
-          <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-emerald-300">
-            Mic: {telemetry.detectedNote.split(' ')[0]}
-          </span>
-        )}
-        <span className="rounded-full border border-stone-700 bg-stone-900 px-2 py-0.5 font-mono text-stone-400">
+        <span className="desk-card-muted px-2 py-0.5 font-mono desk-muted">
           {telemetry.accuracy}% ({telemetry.hits}/{telemetry.hits + telemetry.mistakes})
         </span>
       </div>
 
-      {/* Collapsible Config Panel Inside Sidebar */}
+      {/* Collapsible Config Panel */}
       {showConfig && (
-        <div className="max-h-[62%] overflow-y-auto border-b border-stone-800 bg-stone-900/60 p-2.5">
+        <div className="max-h-[62%] overflow-y-auto border-b desk-border p-2.5">
           <AIConfigPanel
             config={config}
             onConfigUpdated={(next) => {
@@ -313,19 +289,21 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       )}
 
       {/* Scrollable Chat Feed */}
-      <div className="flex-1 overflow-y-auto p-3 space-y-3">
+      <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
         {messages.length === 0 ? (
-          <div className="space-y-3 pt-2">
-            <div className="rounded-xl border border-stone-800 bg-stone-900/60 p-3 text-xs text-stone-300 leading-relaxed">
-              <p className="font-bold text-amber-300 mb-1">Professor de Contrabaixo ao Vivo</p>
-              <p className="text-stone-400">
+          <div className="space-y-3 pt-1">
+            <div className="desk-card-muted p-3 text-xs leading-relaxed">
+              <p className="font-semibold mb-1" style={{ color: 'var(--accent)' }}>
+                Professor de Contrabaixo ao Vivo
+              </p>
+              <p className="desk-muted">
                 Estou acompanhando sua afinação, acertos/erros no braço e a música aberta agora. Peça uma
-                análise, explicação de escala ou um novo groove para praticar!
+                análise, explicação de escala ou um novo groove para praticar.
               </p>
             </div>
 
             <div className="space-y-1.5">
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-stone-500">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider desk-dim">
                 Sugestões rápidas
               </span>
               {QUICK_PROMPTS.map((q) => (
@@ -334,9 +312,9 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
                   type="button"
                   disabled={loading}
                   onClick={() => void sendPrompt(q)}
-                  className="flex w-full items-center gap-2 rounded-xl border border-stone-800 bg-stone-900/70 px-2.5 py-2 text-left text-xs text-stone-200 hover:border-amber-500/50 hover:text-amber-300 disabled:opacity-50 cursor-pointer transition-colors"
+                  className="desk-btn flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs disabled:opacity-50"
                 >
-                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                  <Sparkles className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
                   <span>{q}</span>
                 </button>
               ))}
@@ -349,20 +327,29 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
               className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
             >
               <div
-                className={`max-w-[94%] rounded-2xl px-3 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
+                className="max-w-[94%] rounded-lg border px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap"
+                style={
                   msg.role === 'user'
-                    ? 'bg-amber-500 text-stone-950 font-medium rounded-br-xs'
-                    : 'border border-stone-800 bg-stone-900/90 text-stone-200 rounded-bl-xs'
-                }`}
+                    ? {
+                        backgroundColor: 'var(--accent)',
+                        color: 'var(--accent-text)',
+                        borderColor: 'transparent',
+                      }
+                    : {
+                        backgroundColor: 'var(--surface-2)',
+                        color: 'var(--text)',
+                        borderColor: 'var(--border)',
+                      }
+                }
               >
                 {msg.content}
 
                 {msg.role === 'assistant' && (
-                  <div className="mt-2 pt-1.5 border-t border-stone-800 flex items-center justify-between">
+                  <div className="mt-2 pt-1.5 border-t desk-border-subtle flex items-center justify-between">
                     <button
                       type="button"
                       onClick={() => speakText(msg.content)}
-                      className="inline-flex items-center gap-1 rounded-md border border-stone-700 bg-stone-950 px-2 py-0.5 text-[10.5px] text-stone-300 hover:text-amber-300 cursor-pointer"
+                      className="desk-btn inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px]"
                     >
                       <Volume2 className="h-3 w-3" />
                       Ouvir
@@ -372,18 +359,18 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
               </div>
 
               {msg.exercises && msg.exercises.length > 0 && (
-                <div className="mt-2 w-[94%] space-y-1.5">
+                <div className="mt-1.5 w-[94%] space-y-1.5">
                   {msg.exercises.map((ex) => (
-                    <div
-                      key={ex.id}
-                      className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-2.5 space-y-2"
-                    >
+                    <div key={ex.id} className="desk-card p-2.5 space-y-2">
                       <div>
-                        <span className="text-[9.5px] font-bold uppercase tracking-wider text-amber-300">
+                        <span
+                          className="text-[9.5px] font-semibold uppercase tracking-wider"
+                          style={{ color: 'var(--accent)' }}
+                        >
                           {ex.kind === 'cifra' ? 'Cifra Gerada' : 'Tablatura Gerada'}
                         </span>
-                        <h4 className="text-xs font-bold text-stone-100">{ex.title}</h4>
-                        <p className="font-mono text-[10.5px] text-stone-300">
+                        <h4 className="text-xs font-semibold">{ex.title}</h4>
+                        <p className="font-mono text-[10.5px] desk-muted">
                           {ex.song.notes.length} notas · {ex.song.bpm} BPM
                         </p>
                       </div>
@@ -391,15 +378,15 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
                         <button
                           type="button"
                           onClick={() => onLoadExercise(ex.song, 'simulator')}
-                          className="flex items-center justify-center gap-1 rounded-lg border border-stone-700 bg-stone-950 py-1.5 text-[11px] font-bold text-stone-100 hover:bg-stone-800 cursor-pointer"
+                          className="desk-btn flex items-center justify-center gap-1 py-1 text-[11px] font-medium"
                         >
-                          <Guitar className="h-3 w-3 text-amber-400" />
+                          <Guitar className="h-3 w-3" style={{ color: 'var(--accent)' }} />
                           Simulador
                         </button>
                         <button
                           type="button"
                           onClick={() => onLoadExercise(ex.song, 'minigame')}
-                          className="flex items-center justify-center gap-1 rounded-lg bg-amber-500 py-1.5 text-[11px] font-bold text-stone-950 hover:bg-amber-400 cursor-pointer"
+                          className="desk-btn-primary flex items-center justify-center gap-1 py-1 text-[11px] font-semibold"
                         >
                           <Gamepad2 className="h-3 w-3" />
                           Minigame
@@ -414,7 +401,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
         )}
 
         {loading && (
-          <div className="flex items-center gap-2 text-xs text-amber-300">
+          <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--accent)' }}>
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
             <span>Analisando e preparando resposta...</span>
           </div>
@@ -424,7 +411,14 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       </div>
 
       {errorMsg && (
-        <div className="mx-2.5 mb-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-300">
+        <div
+          className="mx-2.5 mb-2 rounded-md border px-2.5 py-1.5 text-[11px]"
+          style={{
+            backgroundColor: 'var(--danger-soft)',
+            borderColor: 'var(--danger)',
+            color: 'var(--danger)',
+          }}
+        >
           {errorMsg}
         </div>
       )}
@@ -435,7 +429,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
           e.preventDefault();
           void sendPrompt(input);
         }}
-        className="border-t border-stone-800 bg-stone-900/60 p-2.5 flex items-end gap-1.5"
+        className="flex items-end gap-1.5 border-t desk-border p-2.5"
       >
         <textarea
           rows={2}
@@ -447,14 +441,14 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
               void sendPrompt(input);
             }
           }}
-          placeholder="Pergunte ao Professor ou peça um groove..."
-          className="flex-1 resize-none rounded-lg border border-stone-700 bg-stone-950 px-2.5 py-1.5 text-xs text-stone-100 outline-none focus:border-amber-500"
+          placeholder="Pergunte ao Professor de Contrabaixo..."
+          className="desk-input flex-1 resize-none px-2.5 py-1.5 text-xs"
         />
         <button
           type="submit"
           disabled={loading || !input.trim()}
+          className="desk-btn-accent flex h-9 w-9 shrink-0 items-center justify-center disabled:opacity-40"
           title="Enviar mensagem"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-stone-950 hover:bg-amber-400 disabled:opacity-40 cursor-pointer"
         >
           <Send className="h-4 w-4" />
         </button>
@@ -464,24 +458,10 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
 
   return (
     <>
-      {/* Desktop docked right resizable sidebar */}
-      <div
-        className="hidden lg:flex h-full shrink-0"
-        style={{ width: `${width}px` }}
-      >
-        {panelBody}
-      </div>
-
-      {/* Tablet / mobile slide-over right drawer */}
+      <div className="hidden lg:flex h-full shrink-0">{renderSidebar(false)}</div>
       <div className="fixed inset-0 z-50 flex justify-end lg:hidden">
-        <div
-          className="fixed inset-0 bg-black/65 backdrop-blur-xs"
-          onClick={onClose}
-          aria-hidden="true"
-        />
-        <div className="relative z-10 h-full w-full max-w-[410px] shadow-2xl">
-          {panelBody}
-        </div>
+        <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+        <div className="relative z-10 h-full max-w-[92vw]">{renderSidebar(true)}</div>
       </div>
     </>
   );

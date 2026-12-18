@@ -140,16 +140,15 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
   };
 
   return (
-    <div className="rounded-2xl border border-amber-500/30 bg-stone-900/90 p-4 sm:p-5 space-y-4 shadow-xl">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-800 pb-3">
+    <div className="desk-card p-4 space-y-3 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b desk-border pb-2.5">
         <div>
-          <h3 className="flex items-center gap-2 text-sm sm:text-base font-bold text-stone-100">
-            <Sparkles className="h-4 w-4 text-amber-400" />
-            Inteligência Artificial — Provedor e Modelo
+          <h3 className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
+            <Sparkles className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+            Provedor e Modelo de IA
           </h3>
-          <p className="text-xs text-stone-400 mt-0.5">
-            Escolha qualquer provedor (OpenRouter, Gemini, OpenAI, Claude, MiniMax ou Proxy Local/Ollama).
-            Suas chaves ficam salvas apenas no navegador deste dispositivo.
+          <p className="text-[11px] desk-muted mt-0.5">
+            OpenRouter, Gemini, OpenAI, Claude, MiniMax ou Proxy Local/Ollama. Chaves salvas apenas neste navegador.
           </p>
         </div>
 
@@ -157,9 +156,9 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-stone-700 bg-stone-950 px-2.5 py-1 text-xs text-stone-300 hover:bg-stone-800 cursor-pointer"
+            className="desk-btn px-2.5 py-1 text-xs desk-muted"
           >
-            Ocultar Config
+            Ocultar
           </button>
         )}
       </div>
@@ -167,7 +166,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
       {/* Row 1: Provider & Model + Fetch Models */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
         <div className="md:col-span-5">
-          <label htmlFor="ai-provider" className="block text-[11px] font-medium text-stone-400 mb-1">
+          <label htmlFor="ai-provider" className="block text-[11px] font-medium desk-muted mb-1">
             Provedor
           </label>
           <select
@@ -180,7 +179,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
               setModels([]);
               setFeedback(null);
             }}
-            className="w-full rounded-xl border border-stone-700 bg-stone-950 px-3 py-2 text-xs text-stone-100 outline-none focus:border-amber-500"
+            className="desk-input w-full px-2.5 py-1.5 text-xs"
           >
             {AI_PROVIDERS.map((p) => (
               <option key={p} value={p}>
@@ -188,11 +187,11 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
               </option>
             ))}
           </select>
-          <p className="mt-1 text-[11px] text-stone-400 leading-snug">{PROVIDER_HINTS[provider]}</p>
+          <p className="mt-1 text-[11px] desk-muted leading-snug">{PROVIDER_HINTS[provider]}</p>
         </div>
 
         <div className="md:col-span-7">
-          <label htmlFor="ai-model" className="block text-[11px] font-medium text-stone-400 mb-1">
+          <label htmlFor="ai-model" className="block text-[11px] font-medium desk-muted mb-1">
             Modelo
           </label>
           <div className="flex gap-2">
@@ -203,18 +202,18 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
               value={model}
               onChange={(e) => setModel(e.target.value)}
               placeholder="Ex.: google/gemini-2.5-flash ou anthropic/claude-sonnet-4"
-              className="flex-1 rounded-xl border border-stone-700 bg-stone-950 px-3 py-2 font-mono text-xs text-stone-100 outline-none focus:border-amber-500"
+              className="desk-input flex-1 px-2.5 py-1.5 font-mono text-xs"
             />
             <button
               type="button"
               disabled={busyAction !== null}
               onClick={() => void handleFetchModels()}
-              className="flex items-center gap-1.5 rounded-xl border border-stone-700 bg-stone-800 px-3 py-2 text-xs font-semibold text-stone-200 hover:bg-stone-700 disabled:opacity-50 cursor-pointer shrink-0"
+              className="desk-btn flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium disabled:opacity-50 shrink-0"
             >
               {busyAction === 'models' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <RefreshCw className="h-3.5 w-3.5 text-amber-400" />
+                <RefreshCw className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
               )}
               Buscar modelos
             </button>
@@ -225,7 +224,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
             ))}
           </datalist>
           {models.length > 0 && (
-            <p className="mt-1 text-[11px] text-emerald-400">
+            <p className="mt-1 text-[11px]" style={{ color: 'var(--success)' }}>
               {models.length} modelos disponíveis para autocompletar no campo acima.
             </p>
           )}
@@ -234,30 +233,33 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
 
       {/* Custom Endpoint Row when provider === 'custom' */}
       {provider === 'custom' && (
-        <div className="rounded-xl border border-stone-800 bg-stone-950/75 p-3 space-y-2">
+        <div className="desk-card-muted p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="ai-baseurl" className="text-[11px] font-medium text-stone-300">
+            <label htmlFor="ai-baseurl" className="text-[11px] font-medium">
               URL Base (OpenAI-compatível — Ollama, LM Studio ou Bridge de Assinatura)
             </label>
             <div className="flex flex-wrap gap-1.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => setBaseUrl('http://localhost:11434/v1')}
-                className="rounded-md border border-stone-700 bg-stone-900 px-2 py-0.5 text-amber-300 hover:border-amber-500 cursor-pointer"
+                className="desk-btn px-2 py-0.5 font-medium"
+                style={{ color: 'var(--accent)' }}
               >
                 Ollama (:11434)
               </button>
               <button
                 type="button"
                 onClick={() => setBaseUrl('http://localhost:1234/v1')}
-                className="rounded-md border border-stone-700 bg-stone-900 px-2 py-0.5 text-amber-300 hover:border-amber-500 cursor-pointer"
+                className="desk-btn px-2 py-0.5 font-medium"
+                style={{ color: 'var(--accent)' }}
               >
                 LM Studio (:1234)
               </button>
               <button
                 type="button"
                 onClick={() => setBaseUrl('http://localhost:8317/v1')}
-                className="rounded-md border border-stone-700 bg-stone-900 px-2 py-0.5 text-amber-300 hover:border-amber-500 cursor-pointer"
+                className="desk-btn px-2 py-0.5 font-medium"
+                style={{ color: 'var(--accent)' }}
               >
                 Proxy Local (:8317)
               </button>
@@ -269,7 +271,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
             value={baseUrl}
             onChange={(e) => setBaseUrl(e.target.value)}
             placeholder="http://localhost:11434/v1"
-            className="w-full rounded-lg border border-stone-700 bg-stone-900 px-3 py-2 font-mono text-xs text-stone-100 outline-none focus:border-amber-500"
+            className="desk-input w-full px-2.5 py-1.5 font-mono text-xs"
           />
         </div>
       )}
@@ -277,14 +279,16 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
       {/* Row 2: API Key & Daily Limit */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
         <div className="md:col-span-8">
-          <label htmlFor="ai-key" className="block text-[11px] font-medium text-stone-400 mb-1">
+          <label htmlFor="ai-key" className="block text-[11px] font-medium desk-muted mb-1">
             Chave da API {provider === 'custom' ? '(opcional para local)' : ''}{' '}
             {savedKeySuffix && (
-              <span className="font-mono text-emerald-400">(salva: {savedKeySuffix})</span>
+              <span className="font-mono" style={{ color: 'var(--success)' }}>
+                (salva: {savedKeySuffix})
+              </span>
             )}
           </label>
           <div className="relative">
-            <KeyRound className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-stone-500" />
+            <KeyRound className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 desk-dim" />
             <input
               id="ai-key"
               type="password"
@@ -298,17 +302,18 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
                     ? 'Opcional se o servidor local não exigir token'
                     : 'Cole aqui a sua API key'
               }
-              className="w-full rounded-xl border border-stone-700 bg-stone-950 pl-9 pr-3 py-2 font-mono text-xs text-stone-100 outline-none focus:border-amber-500"
+              className="desk-input w-full pl-8 pr-3 py-1.5 font-mono text-xs"
             />
           </div>
           {keyLink && (
-            <p className="mt-1 text-[11px] text-stone-400">
+            <p className="mt-1 text-[11px] desk-muted">
               Onde pegar:{' '}
               <a
                 href={keyLink.url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-amber-400 hover:underline"
+                className="inline-flex items-center gap-1 hover:underline"
+                style={{ color: 'var(--accent)' }}
               >
                 {keyLink.label}
                 <ExternalLink className="h-3 w-3" />
@@ -318,7 +323,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
         </div>
 
         <div className="md:col-span-4">
-          <label htmlFor="ai-limit" className="block text-[11px] font-medium text-stone-400 mb-1">
+          <label htmlFor="ai-limit" className="block text-[11px] font-medium desk-muted mb-1">
             Limite de usos por dia
           </label>
           <input
@@ -328,9 +333,9 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
             value={dailyLimit}
             onChange={(e) => setDailyLimit(e.target.value)}
             placeholder="Ex.: 80"
-            className="w-full rounded-xl border border-stone-700 bg-stone-950 px-3 py-2 font-mono text-xs text-stone-100 outline-none focus:border-amber-500"
+            className="desk-input w-full px-2.5 py-1.5 font-mono text-xs"
           />
-          <p className="mt-1 text-[11px] text-stone-400">
+          <p className="mt-1 text-[11px] desk-muted">
             Usos hoje: {config.usageCount}
             {config.dailyLimit ? ` / ${config.dailyLimit}` : ' (ilimitado)'}
           </p>
@@ -338,23 +343,32 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
       </div>
 
       {/* Auto-speak TTS option */}
-      <label className="flex items-center gap-2 rounded-xl border border-stone-800 bg-stone-950/60 px-3 py-2 text-xs text-stone-200 cursor-pointer">
+      <label className="desk-card-muted flex items-center gap-2 px-3 py-2 text-xs cursor-pointer">
         <input
           type="checkbox"
           checked={autoSpeak}
           onChange={(e) => setAutoSpeak(e.target.checked)}
-          className="accent-amber-500"
+          style={{ accentColor: 'var(--accent)' }}
         />
         <span>Ler automaticamente em voz alta (pt-BR) as respostas do Professor IA</span>
       </label>
 
       {feedback && (
         <div
-          className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${
+          className="flex items-start gap-2 rounded-md border p-2.5 text-xs"
+          style={
             feedback.type === 'ok'
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-              : 'border-rose-500/40 bg-rose-500/10 text-rose-300'
-          }`}
+              ? {
+                  backgroundColor: 'var(--success-soft)',
+                  borderColor: 'var(--success)',
+                  color: 'var(--success)',
+                }
+              : {
+                  backgroundColor: 'var(--danger-soft)',
+                  borderColor: 'var(--danger)',
+                  color: 'var(--danger)',
+                }
+          }
         >
           {feedback.type === 'ok' ? (
             <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
@@ -371,7 +385,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
           type="button"
           disabled={busyAction !== null}
           onClick={handleSave}
-          className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-stone-950 hover:bg-amber-400 disabled:opacity-50 cursor-pointer"
+          className="desk-btn-primary flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold disabled:opacity-50"
         >
           <Save className="h-3.5 w-3.5" />
           {busyAction === 'save' ? 'Salvando…' : 'Salvar Configuração'}
@@ -381,7 +395,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
           type="button"
           disabled={busyAction !== null}
           onClick={() => void handleTest()}
-          className="flex items-center gap-1.5 rounded-xl border border-stone-700 bg-stone-800 px-4 py-2 text-xs font-semibold text-stone-100 hover:bg-stone-700 disabled:opacity-50 cursor-pointer"
+          className="desk-btn flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium disabled:opacity-50"
         >
           {busyAction === 'test' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           {busyAction === 'test' ? 'Testando…' : 'Testar Conexão'}

@@ -23,21 +23,25 @@ export const DrumLoopControl: React.FC<DrumLoopControlProps> = ({
 }) => {
   return (
     <div
-      className={`flex flex-wrap items-center gap-1.5 rounded-xl border ${
+      className={`flex flex-wrap items-center gap-1.5 rounded-md border ${
+        compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
+      }`}
+      style={
         enabled
-          ? 'border-emerald-500/40 bg-emerald-500/10'
-          : 'border-stone-700 bg-stone-950'
-      } ${compact ? 'px-2 py-1' : 'px-2.5 py-1.5'}`}
+          ? { backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)' }
+          : { backgroundColor: 'var(--surface-2)', borderColor: 'var(--border)' }
+      }
     >
       <button
         type="button"
         onClick={onToggle}
         title={enabled ? 'Desativar loop de bateria' : 'Ativar loop de bateria'}
-        className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+        className="flex items-center gap-1.5 rounded px-2 py-1 text-xs font-semibold transition-colors"
+        style={
           enabled
-            ? 'bg-emerald-500 text-stone-950'
-            : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
-        }`}
+            ? { backgroundColor: 'var(--primary-action)', color: '#ffffff' }
+            : { backgroundColor: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)' }
+        }
       >
         <Drum className="h-3.5 w-3.5" />
         <span>Bateria</span>
@@ -47,7 +51,7 @@ export const DrumLoopControl: React.FC<DrumLoopControlProps> = ({
         aria-label="Ritmo do loop de bateria"
         value={patternId}
         onChange={(e) => onChangePattern(e.target.value as DrumPatternId)}
-        className="rounded-lg border border-stone-700/80 bg-stone-950 px-2 py-1 text-xs text-stone-100 outline-none focus:border-emerald-500 cursor-pointer"
+        className="desk-input px-2 py-1 text-xs"
       >
         {DRUM_PATTERN_LIST.map((pat) => (
           <option key={pat.id} value={pat.id}>
@@ -57,8 +61,8 @@ export const DrumLoopControl: React.FC<DrumLoopControlProps> = ({
       </select>
 
       {!compact && volume !== undefined && onChangeVolume && (
-        <label className="flex items-center gap-1.5 pl-1 text-[11px] text-stone-300">
-          <span className="hidden sm:inline text-stone-400">Vol</span>
+        <label className="flex items-center gap-1.5 pl-1 text-[11px] desk-muted">
+          <span className="hidden sm:inline">Vol</span>
           <input
             type="range"
             aria-label="Volume da bateria"
@@ -67,7 +71,8 @@ export const DrumLoopControl: React.FC<DrumLoopControlProps> = ({
             step={0.05}
             value={volume}
             onChange={(e) => onChangeVolume(parseFloat(e.target.value))}
-            className="w-16 accent-emerald-500 cursor-pointer"
+            className="w-16 cursor-pointer"
+            style={{ accentColor: 'var(--primary-action)' }}
           />
         </label>
       )}

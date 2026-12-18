@@ -1,4 +1,5 @@
 import React from 'react';
+import { Bot } from 'lucide-react';
 import { AIConfigState, isAIConfigured, PROVIDER_NAMES } from '../ai/aiClient';
 import { AudioInputState } from '../audio/pitchDetector';
 import { BassTuning } from '../music/types';
@@ -28,60 +29,65 @@ export const DesktopStatusBar: React.FC<DesktopStatusBarProps> = ({
   const pitch = audioState.pitch;
 
   return (
-    <footer className="flex h-[26px] shrink-0 items-center justify-between gap-3 border-t border-stone-800 bg-stone-950 px-3 text-[11px] text-stone-400 select-none">
+    <footer
+      className="flex h-[26px] shrink-0 items-center justify-between gap-3 border-t desk-border px-3 text-[11px] select-none"
+      style={{ backgroundColor: 'var(--status-bg)', color: 'var(--text-muted)' }}
+    >
       {/* Left live status */}
       <div className="flex min-w-0 items-center gap-3">
         <span className="flex items-center gap-1.5 shrink-0">
           <span
-            className={`h-2 w-2 rounded-full ${
-              audioState.isListening ? 'bg-emerald-400 animate-pulse' : 'bg-stone-600'
-            }`}
+            className="h-2 w-2 rounded-full"
+            style={{
+              backgroundColor: audioState.isListening ? 'var(--success)' : 'var(--text-dim)',
+            }}
           />
-          <span className={audioState.isListening ? 'text-emerald-300 font-medium' : ''}>
-            {pitch
-              ? `Áudio: ${pitch.noteName} (${pitch.frequency.toFixed(1)} Hz)`
-              : audioState.isListening
-                ? 'Áudio: Ouvindo…'
-                : 'Áudio: Inativo'}
-          </span>
-        </span>
-
-        <span className="hidden sm:inline text-stone-700">|</span>
-        <span className="hidden sm:inline shrink-0 text-stone-300">{tuning.shortLabel}</span>
-
-        <span className="hidden md:inline text-stone-700">|</span>
-        <span className="hidden md:inline truncate text-stone-400">
-          {songTitle} · <span className="font-mono text-amber-400/90">{songBpm} BPM</span>
-        </span>
-      </div>
-
-      {/* Right progress & AI badge */}
-      <div className="flex items-center gap-3 shrink-0">
-        <span className="hidden sm:inline font-mono">
-          Academia:{' '}
-          <strong className="text-stone-200">
-            {completedLessons}/{totalLessons}
-          </strong>
-        </span>
-
-        <span className="hidden sm:inline text-stone-700">|</span>
-
-        <button
-          type="button"
-          onClick={onOpenAIConfig}
-          className="flex items-center gap-1.5 hover:text-amber-300 cursor-pointer"
-          title="Abrir configuração do Professor IA"
-        >
           <span
-            className={`h-1.5 w-1.5 rounded-full ${aiReady ? 'bg-emerald-400' : 'bg-amber-400'}`}
-          />
-          <span className="font-mono truncate max-w-[200px]">
-            {aiReady
-              ? `IA: ${PROVIDER_NAMES[aiConfig.provider].split(' ')[0]} · ${aiConfig.model}`
-              : 'IA: Configurar'}
+            className={audioState.isListening ? 'font-medium' : ''}
+            style={audioState.isListening ? { color: 'var(--success)' } : undefined}
+          >
+            {audioState.isListening ? 'Mic / P10 ativo' : 'Mic desligado'}
           </span>
-        </button>
+          {audioState.isListening && pitch && (
+            <span className="font-mono font-semibold" style={{ color: 'var(--text)' }}>
+              · {pitch.noteName} ({pitch.frequency.toFixed(0)} Hz)
+            </span>
+          )}
+        </span>
+
+        <span className="opacity-40 hidden sm:inline">|</span>
+
+        <span className="hidden sm:inline truncate max-w-[260px]" style={{ color: 'var(--text)' }}>
+          {songTitle}
+        </span>
       </div>
+
+      {/* Center summary */}
+      <div className="hidden md:flex items-center gap-2 font-mono text-[10.5px]">
+        <span>{tuning.shortLabel}</span>
+        <span>•</span>
+        <span>{songBpm} BPM</span>
+        <span>•</span>
+        <span>
+          Academia {completedLessons}/{totalLessons}
+        </span>
+      </div>
+
+      {/* Right AI status */}
+      <button
+        type="button"
+        onClick={onOpenAIConfig}
+        className="flex items-center gap-1.5 hover:underline shrink-0"
+        style={{ color: aiReady ? 'var(--accent)' : 'var(--text-muted)' }}
+        title="Abrir configuração do Professor IA"
+      >
+        <Bot className="h-3.5 w-3.5" />
+        <span>
+          {aiReady
+            ? `${PROVIDER_NAMES[aiConfig.provider].split(' ')[0]} · ${aiConfig.model}`
+            : 'Configurar Professor IA'}
+        </span>
+      </button>
     </footer>
   );
 };
