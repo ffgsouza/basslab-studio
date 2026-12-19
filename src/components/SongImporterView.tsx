@@ -11,7 +11,12 @@ import {
   generateBasslineFromChords,
   parseCifraText,
 } from '../music/cifraParser';
-import { ParsedMusicFile, parseImportedMusicFile } from '../music/fileImporter';
+import {
+  createDemoMultiTrackMidiBuffer,
+  ParsedMusicFile,
+  parseImportedMusicFile,
+  parseMidiFileBuffer,
+} from '../music/fileImporter';
 import { parseAsciiTab, TAB_SAMPLES } from '../music/tabParser';
 import {
   BasslineStyle,
@@ -99,6 +104,19 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
       setFileError(err instanceof Error ? err.message : 'Erro ao processar arquivo.');
     } finally {
       setIsParsingFile(false);
+    }
+  };
+
+  const handleLoadDemoMidi = () => {
+    setFileError(null);
+    try {
+      const buffer = createDemoMultiTrackMidiBuffer();
+      const parsed = parseMidiFileBuffer(buffer, 'Banda-Completa-Demo.mid');
+      setParsedFile(parsed);
+      setSelectedTrackIdx(parsed.recommendedTrackIndex);
+    } catch (err) {
+      setParsedFile(null);
+      setFileError(err instanceof Error ? err.message : 'Erro ao gerar MIDI demo.');
     }
   };
 
@@ -344,6 +362,21 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
 
           {importMode === 'file' && (
             <div className="space-y-3">
+              <div className="desk-card-muted flex flex-wrap items-center justify-between gap-2 p-2.5">
+                <span className="text-[11px] desk-muted">
+                  Arraste um <code className="font-mono">.mid</code> do BitMidi/Wikimedia ou teste o isolamento automático agora:
+                </span>
+                <button
+                  type="button"
+                  onClick={handleLoadDemoMidi}
+                  className="desk-btn flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Testar com MIDI Multi-faixa (Banda Completa)
+                </button>
+              </div>
+
               <label
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
@@ -415,7 +448,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                     >
                       {parsedFile.tracks.map((tr) => (
                         <option key={tr.index} value={tr.index}>
-                          {tr.isLikelyBass ? '★ [Baixo] ' : ''}
+                          {tr.isLikelyBass ? '★ [Baixo] ' : tr.isPercussion ? '[Bateria] ' : ''}
                           {tr.name} — {tr.instrumentName} ({tr.noteCount} notas)
                         </option>
                       ))}

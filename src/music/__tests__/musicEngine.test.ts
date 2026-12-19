@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACADEMIC_CURRICULUM } from '../../curriculum/academicCurriculum';
 import { generateBasslineFromChords, parseCifraText } from '../cifraParser';
+import { createDemoMultiTrackMidiBuffer, parseMidiFileBuffer } from '../fileImporter';
 import { optimizeBassFingering, remapSongToTuning } from '../fingering';
 import { buildParsedCifraFromChords, detectChordsFromMidiTracks } from '../midiChordDetector';
 import { getScaleById, mapScaleToFretboard } from '../scales';
@@ -188,5 +189,30 @@ E|0---------12-|`;
 
     const parsedView = buildParsedCifraFromChords(chords);
     expect(parsedView.lines.some((l) => l.type === 'chord-lyric')).toBe(true);
+  });
+
+  it('isolates electric bass track from multi-track MIDI while excluding percussion and detecting chords', () => {
+    const buffer = createDemoMultiTrackMidiBuffer();
+    const parsed = parseMidiFileBuffer(buffer, 'Banda-Completa-Demo.mid');
+
+    expect(parsed.tracks).toHaveLength(4);
+    const drumTrack = parsed.tracks.find((t) => t.name === 'Drums Kit');
+    expect(drumTrack?.isPercussion).toBe(true);
+    expect(drumTrack?.isLikelyBass).toBe(false);
+
+    const recommended = parsed.tracks.find((t) => t.index === parsed.recommendedTrackIndex);
+    expect(recommended?.name).toBe('Electric Bass (Finger)');
+    expect(recommended?.isLikelyBass).toBe(true);
+    expect(recommended?.isPercussion).toBe(false);
+
+    const song = parsed.buildSongForTrack(parsed.recommendedTrackIndex, BASS_TUNINGS['4-standard']);
+    expect(song.notes.length).toBeGreaterThanOrEqual(24);
+    expect((song.chords?.length ?? 0)).toBeGreaterThanOrEqual(4);
+    for (const n of song.notes) {
+      expect(n.stringIndex).toBeGreaterThanOrEqual(0);
+      expect(n.stringIndex).toBeLessThan(4);
+      expect(n.fret).toBeGreaterThanOrEqual(0);
+      expect(n.fret).toBeLessThanOrEqual(20);
+    }
   });
 });

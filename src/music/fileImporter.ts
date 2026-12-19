@@ -11,6 +11,7 @@ export interface ImportedTrackSummary {
   noteCount: number;
   avgMidi: number;
   isLikelyBass: boolean;
+  isPercussion?: boolean;
 }
 
 export interface ParsedMusicFile {
@@ -24,16 +25,55 @@ export interface ParsedMusicFile {
   buildSongForTrack: (trackIndex: number, tuning: BassTuning) => PlayableSong;
 }
 
-function isLikelyBassTrack(name: string, program: number | undefined, avgMidi: number, stringCount?: number): boolean {
-  if (/bass|baixo|contrabaixo/i.test(name)) return true;
-  if (program !== undefined && program >= 32 && program <= 39) return true;
-  if (stringCount !== undefined && (stringCount === 4 || stringCount === 5 || stringCount === 6) && avgMidi < 50) {
-    return true;
+function scoreBassTrack(
+  name: string,
+  program: number | undefined,
+  family: string | undefined,
+  avgMidi: number,
+  noteCount: number,
+  isPercussion: boolean,
+  stringCount?: number
+): number {
+  if (isPercussion) return -1000;
+  let score = 0;
+  if ((program !== undefined && program >= 32 && program <= 39) || (family && /bass/i.test(family))) {
+    score += 100;
   }
-  return avgMidi > 18 && avgMidi < 50;
+  if (/bass|baixo|contrabaixo/i.test(name)) {
+    score += 70;
+  }
+  if (program === 43) {
+    score += 50;
+  }
+  if (stringCount !== undefined && (stringCount === 4 || stringCount === 5 || stringCount === 6) && avgMidi < 50) {
+    score += 40;
+  }
+  if (avgMidi >= 22 && avgMidi <= 48) {
+    score += 30;
+  }
+  if (program === 42) {
+    score -= 25;
+  }
+  if (noteCount >= 16) {
+    score += 10;
+  }
+  return score;
 }
 
-function parseMidiFileBuffer(buffer: ArrayBuffer, fileName: string): ParsedMusicFile {
+function isLikelyBassTrack(
+  name: string,
+  program: number | undefined,
+  family: string | undefined,
+  avgMidi: number,
+  noteCount: number,
+  isPercussion: boolean,
+  stringCount?: number
+): boolean {
+  if (isPercussion) return false;
+  return scoreBassTrack(name, program, family, avgMidi, noteCount, false, stringCount) >= 70;
+}
+
+export function parseMidiFileBuffer(buffer: ArrayBuffer, fileName: string): ParsedMusicFile {
   const midi = new Midi(buffer);
   const ppq = midi.header.ppq || 480;
   const firstTempo = midi.header.tempos[0]?.bpm ?? 110;
@@ -42,19 +82,31 @@ function parseMidiFileBuffer(buffer: ArrayBuffer, fileName: string): ParsedMusic
   const timeSignature: [number, number] = ts && ts.length >= 2 ? [ts[0], ts[1]] : [4, 4];
 
   const tracks: ImportedTrackSummary[] = [];
+  const bassScores = new Map<number, number>();
+
   midi.tracks.forEach((tr, idx) => {
     if (tr.notes.length === 0) return;
     const avgMidi = tr.notes.reduce((sum, n) => sum + n.midi, 0) / tr.notes.length;
     const program = tr.instrument?.number;
+    const family = tr.instrument?.family;
     const name = tr.name?.trim() || `Faixa ${idx + 1}`;
     const instrumentName = tr.instrument?.name || `GM #${program ?? 0}`;
+    const isPercussion =
+      tr.channel === 9 ||
+      Boolean(tr.instrument?.percussion) ||
+      /drum|perc/i.test(family ?? '') ||
+      /drum|perc/i.test(name);
+    const score = scoreBassTrack(name, program, family, avgMidi, tr.notes.length, isPercussion);
+    bassScores.set(idx, score);
+
     tracks.push({
       index: idx,
       name,
       instrumentName,
       noteCount: tr.notes.length,
       avgMidi,
-      isLikelyBass: isLikelyBassTrack(name, program, avgMidi),
+      isLikelyBass: isLikelyBassTrack(name, program, family, avgMidi, tr.notes.length, isPercussion),
+      isPercussion,
     });
   });
 
@@ -62,10 +114,15 @@ function parseMidiFileBuffer(buffer: ArrayBuffer, fileName: string): ParsedMusic
     throw new Error('O arquivo MIDI não contém faixas com notas válidas.');
   }
 
-  // Pick best bass track
-  const likelyBass = tracks.find((t) => t.isLikelyBass);
-  const lowestAvg = [...tracks].sort((a, b) => a.avgMidi - b.avgMidi)[0];
-  const recommendedTrackIndex = (likelyBass ?? lowestAvg).index;
+  // Pick best non-percussion bass track using scoreBassTrack
+  const nonPerc = tracks.filter((t) => !t.isPercussion);
+  const candidates = nonPerc.length > 0 ? nonPerc : tracks;
+  const bestScored = [...candidates].sort((a, b) => {
+    const scoreDiff = (bassScores.get(b.index) ?? -1000) - (bassScores.get(a.index) ?? -1000);
+    if (scoreDiff !== 0) return scoreDiff;
+    return a.avgMidi - b.avgMidi;
+  })[0];
+  const recommendedTrackIndex = (bestScored ?? tracks[0]).index;
 
   const title = midi.name?.trim() || fileName.replace(/\.(mid|midi)$/i, '');
 
@@ -170,13 +227,18 @@ async function parseAlphaTabBuffer(buffer: ArrayBuffer, fileName: string): Promi
     const avgMidi = midiSum / noteCount;
     const program = tr.playbackInfo?.program;
     const name = tr.name?.trim() || `Faixa ${idx + 1}`;
+    const isPercussion =
+      tr.playbackInfo?.primaryChannel === 9 ||
+      Boolean(staff?.isPercussion) ||
+      /drum|perc/i.test(name);
     tracks.push({
       index: idx,
       name,
       instrumentName: stringCount > 0 ? `${stringCount} cordas (GM #${program ?? 0})` : `GM #${program ?? 0}`,
       noteCount,
       avgMidi,
-      isLikelyBass: isLikelyBassTrack(name, program, avgMidi, stringCount),
+      isLikelyBass: isLikelyBassTrack(name, program, undefined, avgMidi, noteCount, isPercussion, stringCount),
+      isPercussion,
     });
   });
 
@@ -346,4 +408,131 @@ export async function parseImportedMusicFile(file: File): Promise<ParsedMusicFil
   throw new Error(
     `Formato não suportado para "${file.name}". Use arquivos .mid, .midi, .xml, .musicxml, .mxl, .gp, .gp3, .gp4, .gp5 ou .gpx.`
   );
+}
+
+/**
+ * Generates an original, royalty-free 4-track MIDI buffer (G -> Em -> C -> D at 96 BPM)
+ * for instant multi-track bass-isolation testing:
+ * Track 0: Drums (channel 9, placed before bass intentionally to validate percussion rejection)
+ * Track 1: Electric Piano (chords)
+ * Track 2: Acoustic Guitar (arpeggio)
+ * Track 3: Electric Bass (Finger) (GM #33, 24+ grooving bass notes)
+ */
+export function createDemoMultiTrackMidiBuffer(): ArrayBuffer {
+  const midi = new Midi();
+  midi.header.setTempo(96);
+  midi.header.timeSignatures.push({ ticks: 0, timeSignature: [4, 4] });
+  const bpm = 96;
+  const beatSec = 60 / bpm;
+
+  // Track 0: Drums (channel 9) — placed intentionally BEFORE bass
+  const drums = midi.addTrack();
+  drums.name = 'Drums Kit';
+  drums.channel = 9;
+  drums.instrument.number = 0;
+  for (let bar = 0; bar < 4; bar++) {
+    const barBeat = bar * 4;
+    // Kick on 1 and 3, snare on 2 and 4, closed hi-hat on 8ths
+    drums.addNote({ midi: 36, time: (barBeat + 0) * beatSec, duration: 0.25 * beatSec, velocity: 0.9 });
+    drums.addNote({ midi: 36, time: (barBeat + 2) * beatSec, duration: 0.25 * beatSec, velocity: 0.85 });
+    drums.addNote({ midi: 36, time: (barBeat + 2.5) * beatSec, duration: 0.25 * beatSec, velocity: 0.75 });
+    drums.addNote({ midi: 38, time: (barBeat + 1) * beatSec, duration: 0.25 * beatSec, velocity: 0.85 });
+    drums.addNote({ midi: 38, time: (barBeat + 3) * beatSec, duration: 0.25 * beatSec, velocity: 0.85 });
+    for (let step = 0; step < 8; step++) {
+      drums.addNote({
+        midi: 42,
+        time: (barBeat + step * 0.5) * beatSec,
+        duration: 0.2 * beatSec,
+        velocity: step % 2 === 0 ? 0.65 : 0.45,
+      });
+    }
+  }
+
+  // Track 1: Electric Piano (chords: G, Em, C, D)
+  const piano = midi.addTrack();
+  piano.name = 'Electric Piano';
+  piano.channel = 0;
+  piano.instrument.number = 4;
+  const chordBars: number[][] = [
+    [55, 59, 62, 67], // G major
+    [52, 55, 59, 64], // Em
+    [48, 52, 55, 60], // C major
+    [50, 54, 57, 62], // D major
+  ];
+  chordBars.forEach((notes, bar) => {
+    const start = bar * 4 * beatSec;
+    notes.forEach((m) => {
+      piano.addNote({ midi: m, time: start, duration: 3.8 * beatSec, velocity: 0.55 });
+    });
+  });
+
+  // Track 2: Acoustic Guitar (arpeggios)
+  const guitar = midi.addTrack();
+  guitar.name = 'Acoustic Guitar';
+  guitar.channel = 2;
+  guitar.instrument.number = 25;
+  const arpBars: number[][] = [
+    [55, 59, 62, 59, 55, 62, 67, 62],
+    [52, 55, 59, 55, 52, 59, 64, 59],
+    [48, 52, 55, 52, 48, 55, 60, 55],
+    [50, 54, 57, 54, 50, 57, 62, 57],
+  ];
+  arpBars.forEach((pattern, bar) => {
+    pattern.forEach((m, step) => {
+      guitar.addNote({
+        midi: m,
+        time: (bar * 4 + step * 0.5) * beatSec,
+        duration: 0.45 * beatSec,
+        velocity: 0.5,
+      });
+    });
+  });
+
+  // Track 3: Electric Bass (Finger) — 32 grooving notes
+  const bass = midi.addTrack();
+  bass.name = 'Electric Bass (Finger)';
+  bass.channel = 1;
+  bass.instrument.number = 33;
+  const bassPattern: { bar: number; beat: number; midi: number; dur: number }[] = [
+    // Bar 0: G (G1=31, B1=35, D2=38, E2=40)
+    { bar: 0, beat: 0, midi: 31, dur: 0.9 },
+    { bar: 0, beat: 1, midi: 31, dur: 0.45 },
+    { bar: 0, beat: 1.5, midi: 35, dur: 0.45 },
+    { bar: 0, beat: 2, midi: 38, dur: 0.9 },
+    { bar: 0, beat: 3, midi: 35, dur: 0.45 },
+    { bar: 0, beat: 3.5, midi: 33, dur: 0.45 },
+    // Bar 1: Em (E1=28, G1=31, B1=35)
+    { bar: 1, beat: 0, midi: 28, dur: 0.9 },
+    { bar: 1, beat: 1, midi: 28, dur: 0.45 },
+    { bar: 1, beat: 1.5, midi: 31, dur: 0.45 },
+    { bar: 1, beat: 2, midi: 35, dur: 0.9 },
+    { bar: 1, beat: 3, midi: 33, dur: 0.45 },
+    { bar: 1, beat: 3.5, midi: 35, dur: 0.45 },
+    // Bar 2: C (C2=36, E2=40, G1=31)
+    { bar: 2, beat: 0, midi: 36, dur: 0.9 },
+    { bar: 2, beat: 1, midi: 36, dur: 0.45 },
+    { bar: 2, beat: 1.5, midi: 31, dur: 0.45 },
+    { bar: 2, beat: 2, midi: 40, dur: 0.9 },
+    { bar: 2, beat: 3, midi: 38, dur: 0.45 },
+    { bar: 2, beat: 3.5, midi: 36, dur: 0.45 },
+    // Bar 3: D (D2=38, F#2=42, A1=33)
+    { bar: 3, beat: 0, midi: 38, dur: 0.9 },
+    { bar: 3, beat: 1, midi: 38, dur: 0.45 },
+    { bar: 3, beat: 1.5, midi: 33, dur: 0.45 },
+    { bar: 3, beat: 2, midi: 42, dur: 0.9 },
+    { bar: 3, beat: 3, midi: 40, dur: 0.45 },
+    { bar: 3, beat: 3.5, midi: 38, dur: 0.45 },
+  ];
+
+  bassPattern.forEach((n) => {
+    bass.addNote({
+      midi: n.midi,
+      time: (n.bar * 4 + n.beat) * beatSec,
+      duration: n.dur * beatSec,
+      velocity: 0.9,
+    });
+  });
+
+  const bytes = midi.toArray();
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
