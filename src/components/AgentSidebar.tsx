@@ -41,6 +41,7 @@ interface AgentSidebarProps {
   telemetry: PracticeTelemetry;
   onLoadExercise: (song: PlayableSong, destination: 'simulator' | 'minigame') => void;
   onConfigChanged?: (cfg: AIConfigState) => void;
+  pendingPrompt?: { id: number; text: string } | null;
 }
 
 interface UIMessage extends ChatMessage {
@@ -65,6 +66,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
   telemetry,
   onLoadExercise,
   onConfigChanged,
+  pendingPrompt,
 }) => {
   const [config, setConfig] = useState<AIConfigState>(() => loadAIConfig());
   const configured = isAIConfigured(config);
@@ -77,6 +79,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const lastConfigSignalRef = useRef(openConfigSignal);
+  const lastPromptIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (openConfigSignal !== lastConfigSignalRef.current) {
@@ -90,6 +93,17 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, loading, isOpen]);
+
+  useEffect(() => {
+    if (!pendingPrompt || pendingPrompt.id === lastPromptIdRef.current) return;
+    lastPromptIdRef.current = pendingPrompt.id;
+    if (isAIConfigured(config) && !loading) {
+      void sendPrompt(pendingPrompt.text);
+    } else {
+      setShowConfig(true);
+      setInput(pendingPrompt.text);
+    }
+  }, [pendingPrompt, config, loading]);
 
   if (!isOpen) return null;
 

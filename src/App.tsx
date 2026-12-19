@@ -9,6 +9,7 @@ import { DesktopStatusBar } from './components/DesktopStatusBar';
 import { LibrarySidebar } from './components/LibrarySidebar';
 import { SimulatorView } from './components/SimulatorView';
 import { SongImporterView } from './components/SongImporterView';
+import { YouTubeStudioView } from './components/YouTubeStudioView';
 import { ACADEMIC_CURRICULUM, AcademicLesson } from './curriculum/academicCurriculum';
 import {
   AppThemeId,
@@ -39,6 +40,7 @@ export const App: React.FC = () => {
   const [isDraggingAgent, setIsDraggingAgent] = useState<boolean>(false);
   const [ribbonCollapsed, setRibbonCollapsed] = useState<boolean>(false);
   const [openConfigSignal, setOpenConfigSignal] = useState<number>(0);
+  const [pendingAIPrompt, setPendingAIPrompt] = useState<{ id: number; text: string } | null>(null);
 
   // Active study / song
   const [rawSong, setRawSong] = useState<PlayableSong>(ACADEMIC_CURRICULUM[0].song);
@@ -195,6 +197,11 @@ export const App: React.FC = () => {
     setOpenConfigSignal((n) => n + 1);
   }, []);
 
+  const handleAskContextualAI = useCallback((prompt: string) => {
+    setAgentOpen(true);
+    setPendingAIPrompt({ id: Date.now() + Math.floor(Math.random() * 1000), text: prompt });
+  }, []);
+
   const completedLessonsCount = useMemo(
     () => ACADEMIC_CURRICULUM.filter((l) => store.lessons[l.id]?.completed).length,
     [store.lessons]
@@ -282,11 +289,27 @@ export const App: React.FC = () => {
                 onOpenImporter={() => setActiveTab('importer')}
                 onPracticeCompleted={handlePracticeCompleted}
                 onTelemetryChange={setSimTelemetry}
+                onAskAI={handleAskContextualAI}
               />
             )}
 
             {activeTab === 'importer' && (
-              <SongImporterView tuning={tuning} onLoadSong={handleLoadImportedSong} />
+              <SongImporterView
+                tuning={tuning}
+                onLoadSong={handleLoadImportedSong}
+                onAskAI={handleAskContextualAI}
+              />
+            )}
+
+            {activeTab === 'youtube' && (
+              <YouTubeStudioView
+                tuning={tuning}
+                orientation={store.preferences.orientation}
+                showNoteNames={store.preferences.showNoteNames}
+                audioState={audioState}
+                onLoadCifraSong={handleLoadImportedSong}
+                onAskAI={handleAskContextualAI}
+              />
             )}
 
             {activeTab === 'minigame' && (
@@ -298,6 +321,7 @@ export const App: React.FC = () => {
                 onSelectSong={handleSelectLessonSongFromGame}
                 onBackToSimulator={() => setActiveTab('simulator')}
                 onGameFinished={handleGameFinished}
+                onAskAI={handleAskContextualAI}
               />
             )}
 
@@ -307,6 +331,7 @@ export const App: React.FC = () => {
                 store={store}
                 activeLessonId={activeLessonId}
                 onStartLesson={handleStartLesson}
+                onAskAI={handleAskContextualAI}
               />
             )}
           </div>
@@ -336,6 +361,7 @@ export const App: React.FC = () => {
           telemetry={teacherTelemetry}
           onLoadExercise={handleLoadImportedSong}
           onConfigChanged={setAiConfig}
+          pendingPrompt={pendingAIPrompt}
         />
       </div>
 

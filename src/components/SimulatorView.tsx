@@ -25,6 +25,7 @@ import { getScaleById, mapScaleToFretboard, SCALES_AND_ARPEGGIOS } from '../musi
 import { midiToNoteName, midiToPtNoteName, PITCH_CLASS_LABELS } from '../music/tuning';
 import { BassTuning, PlayableSong } from '../music/types';
 import { DrumLoopControl } from './DrumLoopControl';
+import { ContextualAIButton } from './ContextualAIButton';
 import { Fretboard } from './Fretboard';
 import { SpeedControl } from './SpeedControl';
 
@@ -54,6 +55,7 @@ interface SimulatorViewProps {
     currentNoteLabel?: string;
     lastFeedback?: string;
   }) => void;
+  onAskAI?: (prompt: string) => void;
 }
 
 export const SimulatorView: React.FC<SimulatorViewProps> = ({
@@ -70,6 +72,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   onOpenImporter,
   onPracticeCompleted,
   onTelemetryChange,
+  onAskAI,
 }) => {
   const [mode, setMode] = useState<PracticeMode>('guided');
   const [maxFret, setMaxFret] = useState<15 | 20>(15);
@@ -582,6 +585,21 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               <Gamepad2 className="h-3.5 w-3.5" />
               Minigame
             </button>
+
+            {onAskAI && (
+              <ContextualAIButton
+                onClick={() =>
+                  onAskAI(
+                    `Estou praticando "${song.title}" (${song.bpm} BPM, ${tuning.shortLabel}) no Simulador com ${accuracy}% de precisão (${hits} acertos, ${mistakes} erros). ${
+                      currentNote
+                        ? `A nota atual é ${midiToPtNoteName(currentNote.midi)} na corda ${tuning.strings[currentNote.stringIndex]?.shortName} casa ${currentNote.fret}.`
+                        : ''
+                    } Me dê uma dica objetiva de técnica e digitação.`
+                  )
+                }
+                title="Perguntar ao Professor IA sobre este exercício"
+              />
+            )}
           </div>
         </div>
 
@@ -941,6 +959,17 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               />
               Mostrar no braço
             </label>
+
+            {onAskAI && activeScaleDef && (
+              <ContextualAIButton
+                onClick={() =>
+                  onAskAI(
+                    `Explique como usar a escala/arpejo "${activeScaleDef.ptName}" em ${PITCH_CLASS_LABELS.find((p) => p.pc === scaleRootPc)?.label ?? 'C'} (${activeScaleDef.intervalLabels.join(' - ')}) para criar linhas de contrabaixo e improvisar.`
+                  )
+                }
+                title="Perguntar ao Professor IA sobre esta escala"
+              />
+            )}
           </div>
         </div>
 

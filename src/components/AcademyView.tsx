@@ -15,12 +15,14 @@ import {
 import { BassLabStore } from '../curriculum/progressStore';
 import { midiToNoteName } from '../music/tuning';
 import { BassTuning } from '../music/types';
+import { ContextualAIButton } from './ContextualAIButton';
 
 interface AcademyViewProps {
   tuning: BassTuning;
   store: BassLabStore;
   activeLessonId: string | null;
   onStartLesson: (lesson: AcademicLesson, destination: 'simulator' | 'minigame') => void;
+  onAskAI?: (prompt: string) => void;
 }
 
 const LEVELS: CurriculumLevel[] = [
@@ -36,6 +38,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
   store,
   activeLessonId,
   onStartLesson,
+  onAskAI,
 }) => {
   const [selectedLevel, setSelectedLevel] = useState<CurriculumLevel | 'Todos'>('Todos');
   const [selectedLessonId, setSelectedLessonId] = useState<string>(
@@ -207,9 +210,21 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                 <p className="text-xs desk-muted mt-0.5">{selectedLesson.subtitle}</p>
               </div>
 
-              <span className="desk-card-muted px-2.5 py-1 text-[11px] desk-muted">
-                Ref: {selectedLesson.referenceMethod}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="desk-card-muted px-2.5 py-1 text-[11px] desk-muted">
+                  Ref: {selectedLesson.referenceMethod}
+                </span>
+                {onAskAI && (
+                  <ContextualAIButton
+                    onClick={() =>
+                      onAskAI(
+                        `Estou estudando o Módulo ${selectedLesson.number} ("${selectedLesson.title}" - nível ${selectedLesson.level}) na Academia. Explique de forma prática o objetivo (${selectedLesson.objective}) e sugira uma variação de groove para praticar.`
+                      )
+                    }
+                    title="Perguntar ao Professor IA sobre esta lição"
+                  />
+                )}
+              </div>
             </div>
 
             {/* Objective & Theory */}

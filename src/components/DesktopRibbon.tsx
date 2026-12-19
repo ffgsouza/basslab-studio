@@ -22,7 +22,7 @@ import { AppThemeId } from '../curriculum/progressStore';
 import { BASS_TUNINGS } from '../music/tuning';
 import { BassConfigId } from '../music/types';
 
-export type AppTab = 'simulator' | 'importer' | 'minigame' | 'academy';
+export type AppTab = 'simulator' | 'importer' | 'youtube' | 'minigame' | 'academy';
 
 interface DesktopRibbonProps {
   activeTab: AppTab;
@@ -53,6 +53,7 @@ interface DesktopRibbonProps {
 const TABS: { id: AppTab; label: string }[] = [
   { id: 'simulator', label: 'Simulador' },
   { id: 'importer', label: 'Músicas & Cifras' },
+  { id: 'youtube', label: 'YouTube' },
   { id: 'minigame', label: 'Minigame' },
   { id: 'academy', label: 'Academia' },
 ];

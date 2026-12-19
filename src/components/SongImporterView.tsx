@@ -1,11 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AudioWaveform,
+  Download,
   FileAudio,
   FileCode2,
+  Loader2,
   Music,
   Sparkles,
   Upload,
 } from 'lucide-react';
+import {
+  AudioToMidiEngine,
+  AudioToMidiResult,
+  convertAudioFileToBassMidi,
+} from '../audio/audioToMidi';
 import {
   CIFRA_SAMPLES,
   generateBasslineFromChords,
@@ -25,17 +33,20 @@ import {
   PlayableSong,
 } from '../music/types';
 import { CifraLivePlayer } from './CifraLivePlayer';
+import { ContextualAIButton } from './ContextualAIButton';
 
-type ImportMode = 'cifra' | 'tab' | 'file';
+type ImportMode = 'cifra' | 'tab' | 'file' | 'audio';
 
 interface SongImporterViewProps {
   tuning: BassTuning;
   onLoadSong: (song: PlayableSong, destination: 'simulator' | 'minigame') => void;
+  onAskAI?: (prompt: string) => void;
 }
 
 export const SongImporterView: React.FC<SongImporterViewProps> = ({
   tuning,
   onLoadSong,
+  onAskAI,
 }) => {
   const [importMode, setImportMode] = useState<ImportMode>('cifra');
   const [stageMode, setStageMode] = useState(false);
@@ -59,6 +70,19 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
   const [selectedTrackIdx, setSelectedTrackIdx] = useState<number>(0);
   const [fileError, setFileError] = useState<string | null>(null);
   const [isParsingFile, setIsParsingFile] = useState(false);
+
+  // Audio MP3 -> MIDI converter state
+  const [audioEngine, setAudioEngine] = useState<AudioToMidiEngine>('basic-pitch');
+  const [isolateBassFilter, setIsolateBassFilter] = useState(true);
+  const [audioSensitivity, setAudioSensitivity] = useState(0.55);
+  const [audioBpmOverride, setAudioBpmOverride] = useState<string>('');
+  const [audioBusy, setAudioBusy] = useState(false);
+  const [audioProgress, setAudioProgress] = useState<{ pct: number; stage: string }>({
+    pct: 0,
+    stage: '',
+  });
+  const [audioError, setAudioError] = useState<string | null>(null);
+  const [audioResult, setAudioResult] = useState<AudioToMidiResult | null>(null);
 
   const parsedCifra = useMemo(
     () => parseCifraText(cifraText, beatsPerChord),
@@ -120,6 +144,43 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
     }
   };
 
+  const handleAudioUpload = async (file: File | null) => {
+    if (!file) return;
+    setAudioError(null);
+    setAudioResult(null);
+    setAudioBusy(true);
+    setAudioProgress({ pct: 5, stage: 'Iniciando conversão...' });
+    try {
+      const parsedBpm = Number(audioBpmOverride);
+      const res = await convertAudioFileToBassMidi(file, {
+        engine: audioEngine,
+        isolateBassFilter,
+        sensitivity: audioSensitivity,
+        bpmOverride:
+          audioBpmOverride.trim() && Number.isFinite(parsedBpm) ? parsedBpm : undefined,
+        onProgress: (pct, stage) => setAudioProgress({ pct, stage }),
+      });
+      setAudioResult(res);
+      setParsedFile(res.parsedFile);
+      setSelectedTrackIdx(res.parsedFile.recommendedTrackIndex);
+    } catch (err) {
+      setAudioError(err instanceof Error ? err.message : 'Erro ao converter áudio para MIDI.');
+    } finally {
+      setAudioBusy(false);
+    }
+  };
+
+  const handleDownloadConvertedMidi = () => {
+    if (!audioResult) return;
+    const blob = new Blob([audioResult.midiBuffer], { type: 'audio/midi' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = audioResult.fileName;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const activeSong: PlayableSong | null =
     importMode === 'cifra'
       ? generatedCifraSong
@@ -143,37 +204,62 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
           </p>
         </div>
 
-        <div className="desk-card-muted flex p-1 gap-0.5">
-          <button
-            type="button"
-            onClick={() => setImportMode('cifra')}
-            className={`flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium ${
-              importMode === 'cifra' ? 'desk-btn-accent font-semibold' : 'desk-muted'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            Colar Cifra
-          </button>
-          <button
-            type="button"
-            onClick={() => setImportMode('tab')}
-            className={`flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium ${
-              importMode === 'tab' ? 'desk-btn-accent font-semibold' : 'desk-muted'
-            }`}
-          >
-            <FileCode2 className="h-3.5 w-3.5" />
-            Tablatura ASCII
-          </button>
-          <button
-            type="button"
-            onClick={() => setImportMode('file')}
-            className={`flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium ${
-              importMode === 'file' ? 'desk-btn-accent font-semibold' : 'desk-muted'
-            }`}
-          >
-            <FileAudio className="h-3.5 w-3.5" />
-            MIDI / GP / XML
-          </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="desk-card-muted flex p-1 gap-0.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setImportMode('cifra')}
+              className={`flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium ${
+                importMode === 'cifra' ? 'desk-btn-accent font-semibold' : 'desk-muted'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Colar Cifra
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportMode('tab')}
+              className={`flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium ${
+                importMode === 'tab' ? 'desk-btn-accent font-semibold' : 'desk-muted'
+              }`}
+            >
+              <FileCode2 className="h-3.5 w-3.5" />
+              Tablatura ASCII
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportMode('file')}
+              className={`flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium ${
+                importMode === 'file' ? 'desk-btn-accent font-semibold' : 'desk-muted'
+              }`}
+            >
+              <FileAudio className="h-3.5 w-3.5" />
+              MIDI / GP / XML
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportMode('audio')}
+              className={`flex items-center gap-1.5 rounded px-3 py-1 text-xs font-medium ${
+                importMode === 'audio' ? 'desk-btn-accent font-semibold' : 'desk-muted'
+              }`}
+            >
+              <AudioWaveform className="h-3.5 w-3.5" />
+              MP3 → MIDI (IA)
+            </button>
+          </div>
+
+          {onAskAI && (
+            <ContextualAIButton
+              onClick={() =>
+                onAskAI(
+                  activeSong
+                    ? `Estou trabalhando na música "${activeSong.title}" (${activeSong.bpm} BPM, ${activeSong.notes.length} notas) em Músicas & Cifras. Explique a harmonia e dê dicas de como criar um groove de contrabaixo mais musical para ela.`
+                    : 'Me explique como escolher o melhor estilo de linha de baixo para uma cifra ou como preparar um MP3 para converter em MIDI.'
+                )
+              }
+              title="Perguntar ao Professor IA sobre esta música ou importação"
+            />
+          )}
         </div>
       </div>
 
@@ -454,6 +540,175 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                       ))}
                     </select>
                   </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {importMode === 'audio' && (
+            <div className="space-y-3">
+              <div className="desk-card-muted p-2.5 text-[11px] desk-muted leading-relaxed">
+                Converte um arquivo <strong>.mp3, .wav, .m4a, .ogg ou .flac</strong> diretamente no
+                navegador (sem enviar seu áudio para servidor). Funciona melhor com baixo isolado; para
+                música completa, mantenha o filtro de graves ativado.
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] desk-muted mb-1">Motor de Transcrição</label>
+                  <select
+                    value={audioEngine}
+                    onChange={(e) => setAudioEngine(e.target.value as AudioToMidiEngine)}
+                    className="desk-input w-full px-2.5 py-1.5 text-xs"
+                  >
+                    <option value="basic-pitch">Spotify Basic Pitch (IA — ~1 MB local)</option>
+                    <option value="dsp-yin">DSP Rápido Baixo (YIN — instantâneo)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] desk-muted mb-1">BPM (opcional)</label>
+                  <input
+                    type="number"
+                    min={40}
+                    max={220}
+                    value={audioBpmOverride}
+                    onChange={(e) => setAudioBpmOverride(e.target.value)}
+                    placeholder="Auto-detectar"
+                    className="desk-input w-full px-2.5 py-1.5 font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              <label className="desk-card-muted flex items-start gap-2 p-2.5 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isolateBassFilter}
+                  onChange={(e) => setIsolateBassFilter(e.target.checked)}
+                  className="mt-0.5"
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+                <div>
+                  <span className="font-medium block">Isolar frequências graves (36–280 Hz)</span>
+                  <span className="text-[11px] desk-muted">
+                    Recomendado para MP3 de banda completa (reduz guitarras e vocais).
+                  </span>
+                </div>
+              </label>
+
+              <div>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="desk-muted">Sensibilidade de detecção</span>
+                  <span className="font-mono" style={{ color: 'var(--accent)' }}>
+                    {Math.round(audioSensitivity * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.15}
+                  max={0.9}
+                  step={0.05}
+                  value={audioSensitivity}
+                  onChange={(e) => setAudioSensitivity(parseFloat(e.target.value))}
+                  className="w-full"
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+              </div>
+
+              <label
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  void handleAudioUpload(e.dataTransfer.files?.[0] ?? null);
+                }}
+                className="desk-card-muted flex flex-col items-center justify-center border-2 border-dashed p-6 text-center transition-colors cursor-pointer"
+              >
+                {audioBusy ? (
+                  <Loader2
+                    className="h-8 w-8 mb-2 animate-spin"
+                    style={{ color: 'var(--accent)' }}
+                  />
+                ) : (
+                  <AudioWaveform className="h-8 w-8 mb-2" style={{ color: 'var(--accent)' }} />
+                )}
+                <span className="text-sm font-semibold">
+                  {audioBusy
+                    ? audioProgress.stage || 'Convertendo...'
+                    : 'Clique ou arraste um MP3 / WAV / M4A para converter em MIDI'}
+                </span>
+                <span className="mt-1 text-[11px] desk-muted">
+                  Aceita .mp3, .wav, .m4a, .ogg, .flac, .aac — gera .MID pronto para o Simulador
+                </span>
+                <input
+                  type="file"
+                  disabled={audioBusy}
+                  accept=".mp3,.wav,.m4a,.ogg,.flac,.aac,audio/*"
+                  onChange={(e) => void handleAudioUpload(e.target.files?.[0] ?? null)}
+                  className="hidden"
+                />
+              </label>
+
+              {audioBusy && (
+                <div className="space-y-1">
+                  <div
+                    className="h-2 w-full rounded-full overflow-hidden"
+                    style={{ backgroundColor: 'var(--border-subtle)' }}
+                  >
+                    <div
+                      className="h-full transition-all duration-150"
+                      style={{
+                        width: `${audioProgress.pct}%`,
+                        backgroundColor: 'var(--primary-action)',
+                      }}
+                    />
+                  </div>
+                  <p className="text-[11px] desk-muted font-mono">
+                    {audioProgress.pct}% — {audioProgress.stage}
+                  </p>
+                </div>
+              )}
+
+              {audioError && (
+                <div
+                  className="rounded-md border p-2.5 text-xs"
+                  style={{
+                    backgroundColor: 'var(--danger-soft)',
+                    borderColor: 'var(--danger)',
+                    color: 'var(--danger)',
+                  }}
+                >
+                  {audioError}
+                </div>
+              )}
+
+              {audioResult && (
+                <div className="desk-card-muted p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-semibold">{audioResult.fileName}</h4>
+                      <p className="text-[11px] desk-muted font-mono">
+                        {audioResult.noteCount} notas • {audioResult.bpm} BPM •{' '}
+                        {Math.round(audioResult.durationSec)}s • Motor:{' '}
+                        {audioResult.engineUsed === 'basic-pitch'
+                          ? 'Spotify Basic Pitch (IA)'
+                          : 'DSP YIN'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleDownloadConvertedMidi}
+                      className="desk-btn-primary flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Baixar .MID
+                    </button>
+                  </div>
+                  {audioResult.fallbackReason && (
+                    <p className="text-[10.5px]" style={{ color: 'var(--warning)' }}>
+                      Aviso: IA indisponível neste dispositivo ({audioResult.fallbackReason}); usado DSP
+                      Rápido automaticamente.
+                    </p>
+                  )}
                 </div>
               )}
             </div>

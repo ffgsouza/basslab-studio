@@ -22,6 +22,7 @@ import { ACADEMIC_CURRICULUM } from '../curriculum/academicCurriculum';
 import { midiToNoteName, midiToShortName } from '../music/tuning';
 import { BassTuning, PlayableSong, SongNote } from '../music/types';
 import { DrumLoopControl } from './DrumLoopControl';
+import { ContextualAIButton } from './ContextualAIButton';
 import { SpeedControl } from './SpeedControl';
 
 interface BassHeroGameProps {
@@ -32,6 +33,7 @@ interface BassHeroGameProps {
   onSelectSong: (song: PlayableSong) => void;
   onBackToSimulator: () => void;
   onGameFinished?: (songKey: string, songTitle: string, score: number, accuracy: number) => void;
+  onAskAI?: (prompt: string) => void;
 }
 
 interface NoteState {
@@ -61,6 +63,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
   onSelectSong,
   onBackToSimulator,
   onGameFinished,
+  onAskAI,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -681,6 +684,17 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
               <Guitar className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
               Ver no Braço
             </button>
+
+            {onAskAI && (
+              <ContextualAIButton
+                onClick={() =>
+                  onAskAI(
+                    `Estou jogando "${song.title}" no Bass Hero em ${Math.round(speedMultiplier * 100)}% da velocidade (${accuracy}% de precisão, combo ${combo}x). Me dê dicas para melhorar o tempo e a coordenação neste groove.`
+                  )
+                }
+                title="Pedir dicas ao Professor IA sobre esta música"
+              />
+            )}
           </div>
         </div>
 
