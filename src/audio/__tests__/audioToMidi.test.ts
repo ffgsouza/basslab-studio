@@ -4,6 +4,7 @@ import { BASS_TUNINGS } from '../../music/tuning';
 import {
   buildMidiBufferFromExtractedNotes,
   filterAndMonophonizeBassNotes,
+  getBassTranscriptionRange,
   transcribePcmWithYinBass,
 } from '../audioToMidi';
 
@@ -83,5 +84,24 @@ describe('Audio-to-MIDI bass transcription engine', () => {
     const song = parsed.buildSongForTrack(parsed.recommendedTrackIndex, BASS_TUNINGS['4-standard']);
     expect(song.notes).toHaveLength(4);
     expect(song.notes.map((n) => n.midi)).toEqual([28, 33, 38, 43]);
+  });
+
+  it('cobre o braço inteiro quando o áudio já é só de baixo, e foca na fundamental no mix filtrado', () => {
+    const midiToHz = (m: number) => 440 * 2 ** ((m - 69) / 12);
+    const full = getBassTranscriptionRange(false);
+    // Casa 24 da corda C aguda de um 6 cordas (C4 + 24 = C6, MIDI 84, 1046,5 Hz)
+    expect(full.maxMidi).toBeGreaterThanOrEqual(84);
+    expect(full.maxFreqHz).toBeGreaterThanOrEqual(midiToHz(84));
+    // B0 do 5 cordas (MIDI 23, 30,87 Hz)
+    expect(full.minMidi).toBeLessThanOrEqual(23);
+    expect(full.minFreqHz).toBeLessThanOrEqual(midiToHz(23));
+
+    const mix = getBassTranscriptionRange(true);
+    expect(mix.maxFreqHz).toBeLessThanOrEqual(400);
+    expect(mix.minFreqHz).toBeLessThanOrEqual(midiToHz(23));
+
+    const high = [{ midi: 79, startSec: 0, durationSec: 0.3, velocity: 0.8 }]; // G5 (784 Hz): só alcançável na corda C aguda do 6 cordas (casa 19)
+    expect(filterAndMonophonizeBassNotes(high, full.minMidi, full.maxMidi)).toHaveLength(1);
+    expect(filterAndMonophonizeBassNotes(high, mix.minMidi, mix.maxMidi)).toHaveLength(0);
   });
 });
