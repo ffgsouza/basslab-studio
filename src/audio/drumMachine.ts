@@ -285,20 +285,21 @@ class DrumMachineEngine {
     return this.volume;
   }
 
-  public triggerStep(patternId: DrumPatternId, globalStepIndex: number): void {
+  /** `when` é o tempo do AudioContext em que o passo deve soar (padrão: agora). */
+  public triggerStep(patternId: DrumPatternId, globalStepIndex: number, when?: number): void {
     const pattern = DRUM_PATTERNS[patternId] ?? DRUM_PATTERNS['rock-pop'];
     const step = ((globalStepIndex % pattern.totalSteps) + pattern.totalSteps) % pattern.totalSteps;
     const hits = pattern.steps[step];
     if (!hits || hits.length === 0) return;
 
     for (const hit of hits) {
-      this.playVoice(hit.voice, hit.velocity ?? 0.8);
+      this.playVoice(hit.voice, hit.velocity ?? 0.8, when);
     }
   }
 
-  public playVoice(voice: DrumVoice, velocity = 0.8): void {
+  public playVoice(voice: DrumVoice, velocity = 0.8, when?: number): void {
     const { ctx, out } = this.ensureOutput();
-    const now = ctx.currentTime + 0.004;
+    const now = Math.max(ctx.currentTime, when ?? ctx.currentTime + 0.004);
     const vel = Math.max(0.05, Math.min(1, velocity));
 
     switch (voice) {

@@ -155,6 +155,44 @@ export function detectPitchYIN(
   };
 }
 
+/** Taxa alvo da análise depois da decimação. 8 kHz mantém o erro abaixo de 2 cents até C4. */
+export const PITCH_ANALYSIS_TARGET_RATE = 8000;
+
+/** Fator inteiro de decimação para chegar perto de PITCH_ANALYSIS_TARGET_RATE. */
+export function pitchDecimationFactor(sampleRate: number): number {
+  return Math.max(1, Math.floor(sampleRate / PITCH_ANALYSIS_TARGET_RATE));
+}
+
+/**
+ * Decima o sinal por média de blocos (filtro boxcar + subamostragem). O sinal já chega
+ * aqui com passa-baixa em 380 Hz, então o boxcar basta como anti-alias. Reduz o custo
+ * do YIN (quadrático no tamanho da janela) por ~factor².
+ */
+export function decimateBuffer(
+  input: Float32Array,
+  factor: number,
+  output?: Float32Array
+): Float32Array {
+  const f = Math.max(1, Math.floor(factor));
+  const outLen = Math.floor(input.length / f);
+  const out = output && output.length === outLen ? output : new Float32Array(outLen);
+  if (f === 1) {
+    out.set(input.subarray(0, outLen));
+    return out;
+  }
+  const inv = 1 / f;
+  for (let i = 0; i < outLen; i++) {
+    let sum = 0;
+    const base = i * f;
+    for (let k = 0; k < f; k++) sum += input[base + k];
+    out[i] = sum * inv;
+  }
+  return out;
+}
+
+/** Intervalo mínimo entre notificações de estado quando a nota não mudou (~20 Hz). */
+const EMIT_INTERVAL_MS = 50;
+
 export interface PitchMatchOptions {
   octaveTolerant: boolean;
   centsTolerance?: number;
@@ -210,6 +248,9 @@ export class AudioInputManager {
   private lowpass: BiquadFilterNode | null = null;
   private analyser: AnalyserNode | null = null;
   private buffer: Float32Array | null = null;
+  private decimated: Float32Array | null = null;
+  private lastEmitMs = 0;
+  private lastEmittedMidi: number | null = null;
   private rafId: number | null = null;
   private midiHistory: PitchResult[] = [];
   private listeners = new Set<AudioListener>();
@@ -374,6 +415,8 @@ export class AudioInputManager {
     this.lowpass = null;
     this.analyser = null;
     this.buffer = null;
+    this.decimated = null;
+    this.lastEmittedMidi = null;
     this.midiHistory = [];
 
     this.state.isListening = false;
@@ -395,7 +438,9 @@ export class AudioInputManager {
     const rms = Math.sqrt(sumSq / this.buffer.length);
     this.state.rms = rms;
 
-    const rawPitch = detectPitchYIN(this.buffer, this.ctx.sampleRate, {
+    const factor = pitchDecimationFactor(this.ctx.sampleRate);
+    this.decimated = decimateBuffer(this.buffer, factor, this.decimated ?? undefined);
+    const rawPitch = detectPitchYIN(this.decimated, this.ctx.sampleRate / factor, {
       minFreq: 28,
       maxFreq: 450,
       threshold: 0.21,
@@ -415,7 +460,15 @@ export class AudioInputManager {
       this.state.pitch = null;
     }
 
-    this.emit();
+    // Notifica na hora quando a nota muda (ou some), e no máximo a ~20 Hz no resto.
+    // Antes era a cada quadro, o que re-renderizava o app inteiro 60 vezes por segundo.
+    const midiNow = this.state.pitch?.midi ?? null;
+    const nowMs = performance.now();
+    if (midiNow !== this.lastEmittedMidi || nowMs - this.lastEmitMs >= EMIT_INTERVAL_MS) {
+      this.lastEmittedMidi = midiNow;
+      this.lastEmitMs = nowMs;
+      this.emit();
+    }
     this.rafId = requestAnimationFrame(this.loop);
   };
 }
