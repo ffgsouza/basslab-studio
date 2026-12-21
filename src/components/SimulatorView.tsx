@@ -22,6 +22,8 @@ import {
 } from '../audio/drumMachine';
 import { AudioInputState, audioInputManager, isPitchMatch } from '../audio/pitchDetector';
 import {
+  describeTimingSummary,
+  summarizeTiming,
   EVAL_WINDOW_AFTER_SEC,
   EVAL_WINDOW_BEFORE_SEC,
   formatTimingVerdict,
@@ -37,6 +39,7 @@ import {
 } from '../audio/transport';
 import { getScaleById, mapScaleToFretboard, SCALES_AND_ARPEGGIOS } from '../music/scales';
 import { midiToNoteName, midiToPtNoteName, PITCH_CLASS_LABELS } from '../music/tuning';
+import { countBars, sliceSongToBars } from '../music/practice';
 import { BassTuning, PlayableSong } from '../music/types';
 import { DrumLoopControl } from './DrumLoopControl';
 import { ContextualAIButton } from './ContextualAIButton';
@@ -44,6 +47,10 @@ import { Fretboard } from './Fretboard';
 import { SpeedControl } from './SpeedControl';
 
 type PracticeMode = 'guided' | 'playalong' | 'free';
+
+const TRAINER_START_SPEED = 0.7;
+const TRAINER_STEP = 0.05;
+const TRAINER_TARGET_SPEED = 1.0;
 
 interface SimulatorViewProps {
   song: PlayableSong;
@@ -73,7 +80,7 @@ interface SimulatorViewProps {
 }
 
 export const SimulatorView: React.FC<SimulatorViewProps> = ({
-  song,
+  song: fullSong,
   tuning,
   orientation,
   onToggleOrientation: _onToggleOrientation,
@@ -89,6 +96,26 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   onAskAI,
 }) => {
   const [mode, setMode] = useState<PracticeMode>('guided');
+
+  // Trecho por compassos (loop A-B) e treino progressivo de andamento
+  const totalBars = useMemo(() => countBars(fullSong), [fullSong]);
+  const [barRange, setBarRange] = useState<{ from: number; to: number } | null>(null);
+  const [barFromInput, setBarFromInput] = useState(1);
+  const [barToInput, setBarToInput] = useState(4);
+  useEffect(() => {
+    setBarRange(null);
+    setBarFromInput(1);
+    setBarToInput(Math.min(4, Math.max(1, countBars(fullSong))));
+  }, [fullSong]);
+  const song = useMemo(
+    () => (barRange ? sliceSongToBars(fullSong, barRange.from, barRange.to) : fullSong),
+    [fullSong, barRange]
+  );
+  const practicingSliceRef = useRef(false);
+  practicingSliceRef.current = song !== fullSong;
+  const [trainerOn, setTrainerOn] = useState(false);
+  const [lapCount, setLapCount] = useState(0);
+  const [timingSummaryText, setTimingSummaryText] = useState<string | null>(null);
   const [maxFret, setMaxFret] = useState<15 | 20>(15);
 
   // Scale explorer state
@@ -134,6 +161,11 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   speedRef.current = speedMultiplier;
   const loopRef = useRef(loopOn);
   loopRef.current = loopOn;
+  const trainerRef = useRef(trainerOn);
+  trainerRef.current = trainerOn;
+  /** Notas não ouvidas na volta atual (treino progressivo só acelera em volta limpa). */
+  const lapMissesRef = useRef(0);
+  const lapOffsetsStartRef = useRef(0);
   const metronomeRef = useRef(metronomeOn);
   metronomeRef.current = metronomeOn;
   const playBackingRef = useRef(playBackingNote);
@@ -173,6 +205,10 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     setMistakes(0);
     setFinished(false);
     timingOffsetsRef.current = [];
+    lapOffsetsStartRef.current = 0;
+    lapMissesRef.current = 0;
+    setLapCount(0);
+    setTimingSummaryText(null);
     setAutoPluck(null);
     setDrumPattern(recommendDrumPatternForSong(song));
     playheadBeatRef.current = 0;
@@ -289,6 +325,19 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     tuning,
   ]);
 
+  // Fim de cada volta do loop: resumo de tempo da volta e treino progressivo
+  const handleLapCompleted = useCallback(() => {
+    setLapCount((n) => n + 1);
+    const lapOffsets = timingOffsetsRef.current.slice(lapOffsetsStartRef.current);
+    lapOffsetsStartRef.current = timingOffsetsRef.current.length;
+    const summary = summarizeTiming(lapOffsets);
+    if (summary) setTimingSummaryText(`Última volta: ${describeTimingSummary(summary)}`);
+    if (trainerRef.current && lapMissesRef.current === 0) {
+      setSpeedMultiplier((s) => Math.min(TRAINER_TARGET_SPEED, Math.round((s + TRAINER_STEP) * 100) / 100));
+    }
+    lapMissesRef.current = 0;
+  }, []);
+
   // Transporte no relógio do AudioContext com agendamento antecipado (Guiado e Acompanhar)
   useEffect(() => {
     if (mode === 'free' || !isPlaying || song.notes.length === 0) return;
@@ -382,7 +431,10 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         const acc = audioStateRef.current.isListening
           ? Math.round((hitsRef.current / total) * 100)
           : 100;
-        onPracticeCompleted?.(acc, hitsRef.current * 100);
+        const summary = summarizeTiming(timingOffsetsRef.current);
+        setTimingSummaryText(summary ? describeTimingSummary(summary) : null);
+        // Praticar só um trecho não conta como concluir a lição
+        if (!practicingSliceRef.current) onPracticeCompleted?.(acc, hitsRef.current * 100);
         return;
       }
 
@@ -391,6 +443,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         uiIteration = iteration;
         lastTriggeredIdx = -1;
         setCurrentIndex(0);
+        handleLapCompleted();
       }
 
       const currentBeat = absBeat - uiIteration * totalBeats;
@@ -437,6 +490,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
             setValidationStatus('correct');
             setFeedbackMsg(`${midiToNoteName(ev.midi)} certa, ${formatTimingVerdict(verdict)}`);
           } else {
+            lapMissesRef.current += 1;
             setValidationStatus('wrong');
             setFeedbackMsg(`Não ouvi ${midiToNoteName(ev.midi)} no tempo`);
           }
@@ -499,6 +553,10 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     setMistakes(0);
     setFinished(false);
     timingOffsetsRef.current = [];
+    lapOffsetsStartRef.current = 0;
+    lapMissesRef.current = 0;
+    setLapCount(0);
+    setTimingSummaryText(null);
     setAutoPluck(null);
     playheadBeatRef.current = 0;
     setValidationStatus('idle');
@@ -513,6 +571,10 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
       setMistakes(0);
       setFinished(false);
       timingOffsetsRef.current = [];
+      lapOffsetsStartRef.current = 0;
+      lapMissesRef.current = 0;
+      setLapCount(0);
+      setTimingSummaryText(null);
       playheadBeatRef.current = 0;
       setValidationStatus('idle');
       setIsPlaying(true);
@@ -773,6 +835,73 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               />
             </div>
 
+            {/* Trecho por compassos + treino progressivo */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="desk-muted">Trecho:</span>
+              <label className="desk-muted" htmlFor="bar-from">compasso</label>
+              <input
+                id="bar-from"
+                type="number"
+                min={1}
+                max={totalBars}
+                value={barFromInput}
+                onChange={(e) => setBarFromInput(Number(e.target.value) || 1)}
+                className="desk-input w-14 px-1.5 py-1"
+              />
+              <label className="desk-muted" htmlFor="bar-to">a</label>
+              <input
+                id="bar-to"
+                type="number"
+                min={1}
+                max={totalBars}
+                value={barToInput}
+                onChange={(e) => setBarToInput(Number(e.target.value) || 1)}
+                className="desk-input w-14 px-1.5 py-1"
+              />
+              <span className="desk-dim">de {totalBars}</span>
+              <button
+                type="button"
+                className="desk-btn px-2.5 py-1"
+                onClick={() => {
+                  const from = Math.max(1, Math.min(barFromInput, totalBars));
+                  const to = Math.max(from, Math.min(barToInput, totalBars));
+                  setIsPlaying(false);
+                  setBarRange({ from, to });
+                  setLoopOn(true);
+                }}
+              >
+                Praticar trecho
+              </button>
+              {barRange && (
+                <button
+                  type="button"
+                  className="desk-btn px-2.5 py-1 desk-muted"
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setBarRange(null);
+                  }}
+                >
+                  Música inteira
+                </button>
+              )}
+              <span className="mx-1 h-4 w-px" style={{ backgroundColor: 'var(--border)' }} />
+              <button
+                type="button"
+                title="Começa em 70% e sobe 5% a cada volta sem erro, até 100%"
+                className={`px-2.5 py-1 font-medium ${trainerOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'}`}
+                onClick={() => {
+                  if (!trainerOn) {
+                    setSpeedMultiplier(TRAINER_START_SPEED);
+                    setLoopOn(true);
+                  }
+                  setTrainerOn((t) => !t);
+                }}
+              >
+                Treino progressivo{trainerOn ? ` · ${Math.round(speedMultiplier * 100)}%` : ''}
+              </button>
+              {lapCount > 0 && <span className="desk-dim">Volta {lapCount + 1}</span>}
+            </div>
+
             {/* Drum Loop Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <DrumLoopControl
@@ -823,6 +952,11 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                 <span className="desk-muted ml-2">({accuracy}%)</span>
               </div>
             </div>
+            {timingSummaryText && (
+              <p className="px-1 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                Tempo: {timingSummaryText}
+              </p>
+            )}
           </div>
         )}
 

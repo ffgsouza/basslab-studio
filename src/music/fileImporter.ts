@@ -1,3 +1,4 @@
+import { dominantTempo } from './practice';
 import { Midi } from '@tonejs/midi';
 import { optimizeBassFingering } from './fingering';
 import { detectChordsFromMidiTracks } from './midiChordDetector';
@@ -76,8 +77,13 @@ function isLikelyBassTrack(
 export function parseMidiFileBuffer(buffer: ArrayBuffer, fileName: string): ParsedMusicFile {
   const midi = new Midi(buffer);
   const ppq = midi.header.ppq || 480;
-  const firstTempo = midi.header.tempos[0]?.bpm ?? 110;
-  const bpm = Math.max(40, Math.min(240, Math.round(firstTempo)));
+  // Andamento predominante (não o primeiro): introduções e "120 padrão" no tick 0 enganam
+  const mainTempo = dominantTempo(
+    midi.header.tempos.map((t) => ({ ticks: t.ticks, bpm: t.bpm })),
+    midi.durationTicks,
+    110
+  );
+  const bpm = Math.max(40, Math.min(240, Math.round(mainTempo)));
   const ts = midi.header.timeSignatures[0]?.timeSignature;
   const timeSignature: [number, number] = ts && ts.length >= 2 ? [ts[0], ts[1]] : [4, 4];
 

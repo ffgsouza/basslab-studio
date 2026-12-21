@@ -139,3 +139,32 @@ export function centsFromMidi(frequency: number, targetMidi: number, a4Hz = 440)
 export function exactMidiFromFrequency(frequency: number, a4Hz = 440): number {
   return 69 + 12 * Math.log2(frequency / a4Hz);
 }
+
+export interface TimingSummary {
+  count: number;
+  /** Média dos desvios (s): positivo = tende a atrasar. */
+  meanOffsetSec: number;
+  /** Desvio padrão (s): quanto o tempo oscila. */
+  stdDevSec: number;
+  onTimePct: number;
+}
+
+export function summarizeTiming(offsets: readonly number[]): TimingSummary | null {
+  if (offsets.length === 0) return null;
+  const mean = offsets.reduce((a, b) => a + b, 0) / offsets.length;
+  const variance = offsets.reduce((a, b) => a + (b - mean) ** 2, 0) / offsets.length;
+  const onTime = offsets.filter((o) => Math.abs(o) <= ON_TIME_TOLERANCE_SEC).length;
+  return {
+    count: offsets.length,
+    meanOffsetSec: mean,
+    stdDevSec: Math.sqrt(variance),
+    onTimePct: Math.round((onTime / offsets.length) * 100),
+  };
+}
+
+export function describeTimingSummary(s: TimingSummary): string {
+  const meanMs = Math.round(s.meanOffsetSec * 1000);
+  const tendency =
+    Math.abs(meanMs) <= 15 ? 'sem tendência' : meanMs > 0 ? `tende a atrasar ${meanMs} ms` : `tende a adiantar ${-meanMs} ms`;
+  return `${s.onTimePct}% no tempo em ${s.count} notas, ${tendency}, oscilação de ${Math.round(s.stdDevSec * 1000)} ms`;
+}
