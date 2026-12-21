@@ -262,7 +262,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
             totalAttempts > 0
               ? Math.round(((hitsRef.current + (wasCorrect ? 1 : 0)) / totalAttempts) * 100)
               : 100;
-          onPracticeCompleted?.(acc, (hitsRef.current + 1) * 100);
+          if (!practicingSliceRef.current) onPracticeCompleted?.(acc, (hitsRef.current + 1) * 100);
           return prev;
         }
         return next;
