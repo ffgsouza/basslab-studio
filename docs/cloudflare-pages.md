@@ -1,0 +1,58 @@
+# Publicação no Cloudflare Pages
+
+O GitHub Pages continua publicando a `main` como antes. O Cloudflare Pages entra em paralelo
+para dar **um link de prévia por pull request** e a rota `/api/ai`, que guarda a chave da IA no servidor.
+
+## 1. Conectar o repositório (uma vez)
+
+1. Painel Cloudflare > **Workers & Pages** > **Create** > aba **Pages** > **Connect to Git**.
+2. Autorize o GitHub e escolha `ffgsouza/basslab-studio`.
+3. Configuração do build:
+   - **Production branch:** `main`
+   - **Framework preset:** `Vite` (ou `None`)
+   - **Build command:** `npm run test && npm run build`
+   - **Build output directory:** `dist`
+   - **Root directory:** vazio
+4. Não precisa de variável de build: o Node 22 vem do arquivo `.node-version` e o `base` do Vite
+   já fica `/` fora do GitHub Actions.
+5. **Save and Deploy**.
+
+Prévias: em **Settings > Builds > Branch control**, deixe *Preview branches* em **All non-Production branches**.
+Cada PR ganha um link `https://<hash>.<projeto>.pages.dev` e um comentário do bot da Cloudflare no PR.
+Cada branch também tem um alias fixo: `https://<branch>.<projeto>.pages.dev`.
+
+## 2. Variáveis da IA do servidor
+
+**Settings > Variables and Secrets**, uma vez em **Production** e outra em **Preview**
+(os dois ambientes são separados):
+
+| Nome | Tipo | Exemplo | Para quê |
+|---|---|---|---|
+| `AI_API_KEY` | Secret | `sk-or-...` | Chave do provedor. Nunca vai para o navegador. |
+| `AI_PROVIDER` | Text | `openrouter` | `openrouter`, `gemini`, `openai`, `anthropic` ou `minimax`. |
+| `AI_MODEL` | Text | `google/gemini-2.5-flash` | Modelo padrão do servidor. |
+| `BASSLAB_ACCESS_TOKEN` | Secret | uma senha qualquer | Recomendado: sem ele, quem achar o link gasta sua cota. |
+| `AI_ALLOW_CLIENT_MODEL` | Text | `false` | `true` deixa o app escolher o modelo. |
+| `AI_MAX_TOKENS` | Text | `1400` | Teto de tokens de saída por chamada. |
+
+Depois de salvar variáveis, faça um novo deploy (**Deployments > ... > Retry deployment**) para valerem.
+
+No app: **Configurar IA > Provedor: Servidor BassLab**, cole o código de acesso (se definiu) e salve.
+
+## 3. Teste local da função (opcional)
+
+```bash
+npm run build
+printf 'AI_API_KEY=sk-...\nAI_PROVIDER=openrouter\n' > .dev.vars   # já está no .gitignore
+npx wrangler pages dev dist
+```
+
+`npm run dev` sozinho não tem a rota `/api/ai`; lá use um provedor com chave própria.
+
+## Observações
+
+- `functions/api/ai.ts` é só o ponto de entrada; a lógica e os limites estão em `src/ai/serverProxy.ts`
+  (testes em `src/ai/__tests__/serverProxy.test.ts`).
+- Os provedores com chave própria continuam disponíveis. Nesses, a chave fica no `localStorage`
+  do navegador de quem a digitou e vai direto do navegador ao provedor.
+- Login de usuários (Supabase) fica para depois; quando entrar, o código de acesso dá lugar à sessão do usuário.

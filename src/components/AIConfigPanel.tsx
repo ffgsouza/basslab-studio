@@ -87,7 +87,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
     try {
       if (!model.trim()) throw new Error('Escolha ou digite um modelo.');
       const effectiveKey = resolvedKeyForAction();
-      if (provider !== 'custom' && !effectiveKey) {
+      if (provider !== 'custom' && provider !== 'server' && !effectiveKey) {
         throw new Error(`Cole a chave da API do ${PROVIDER_NAMES[provider]}.`);
       }
       if (provider === 'custom' && !baseUrl.trim()) {
@@ -148,7 +148,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
             Provedor e Modelo de IA
           </h3>
           <p className="text-[11px] desk-muted mt-0.5">
-            OpenRouter, Gemini, OpenAI, Claude, MiniMax ou Proxy Local/Ollama. Chaves salvas apenas neste navegador.
+            Servidor BassLab (chave protegida), OpenRouter, Gemini, OpenAI, Claude, MiniMax ou Proxy Local/Ollama. Chaves próprias ficam salvas apenas neste navegador.
           </p>
         </div>
 
@@ -280,7 +280,9 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
         <div className="md:col-span-8">
           <label htmlFor="ai-key" className="block text-[11px] font-medium desk-muted mb-1">
-            Chave da API {provider === 'custom' ? '(opcional para local)' : ''}{' '}
+            {provider === 'server'
+              ? 'Código de acesso do servidor (se você definiu um)'
+              : `Chave da API ${provider === 'custom' ? '(opcional para local)' : ''}`}{' '}
             {savedKeySuffix && (
               <span className="font-mono" style={{ color: 'var(--success)' }}>
                 (salva: {savedKeySuffix})
@@ -298,7 +300,9 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
               placeholder={
                 savedKeySuffix
                   ? 'Deixe em branco para manter a chave salva'
-                  : provider === 'custom'
+                  : provider === 'server'
+                    ? 'Deixe em branco se o servidor não exigir código'
+                    : provider === 'custom'
                     ? 'Opcional se o servidor local não exigir token'
                     : 'Cole aqui a sua API key'
               }
