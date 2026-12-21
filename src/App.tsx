@@ -349,6 +349,7 @@ export const App: React.FC = () => {
                 activeLessonId={activeLessonId}
                 onStartLesson={handleStartLesson}
                 onAskAI={handleAskContextualAI}
+                onReplaceStore={setStore}
               />
             )}
           </div>

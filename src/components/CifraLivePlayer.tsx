@@ -96,7 +96,8 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
   const lastScrolledLineIdRef = useRef<string | null>(null);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const chords = song.chords ?? [];
+  // Memoizado: um [] novo a cada render reiniciava o transporte em músicas sem acordes
+  const chords = useMemo(() => song.chords ?? [], [song.chords]);
 
   const effectiveParsedCifra = useMemo(() => {
     if (song.source === 'cifra' && parsedCifra && parsedCifra.lines.length > 0) {

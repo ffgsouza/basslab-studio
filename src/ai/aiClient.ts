@@ -159,7 +159,7 @@ export class AIError extends Error {
 type FetchFn = typeof fetch;
 
 async function parseErrorResponse(res: Response, provider: AIProviderId): Promise<never> {
-  let detail = '';
+  let detail: string;
   try {
     const json = await res.json();
     detail =

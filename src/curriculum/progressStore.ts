@@ -50,19 +50,89 @@ const DEFAULT_STORE: BassLabStore = {
   },
 };
 
+/** Completa campos ausentes (dados antigos ou de outra versão) com os padrões. */
+export function normalizeStore(parsed: Partial<BassLabStore> | null | undefined): BassLabStore {
+  const isRecord = (v: unknown): v is Record<string, unknown> =>
+    typeof v === 'object' && v !== null && !Array.isArray(v);
+  return {
+    lessons: isRecord(parsed?.lessons) ? (parsed!.lessons as BassLabStore['lessons']) : {},
+    songScores: isRecord(parsed?.songScores) ? (parsed!.songScores as BassLabStore['songScores']) : {},
+    preferences: {
+      ...DEFAULT_STORE.preferences,
+      ...(isRecord(parsed?.preferences) ? parsed!.preferences : {}),
+    },
+  };
+}
+
 export function loadStore(): BassLabStore {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_STORE;
-    const parsed = JSON.parse(raw) as Partial<BassLabStore>;
-    return {
-      lessons: parsed.lessons ?? {},
-      songScores: parsed.songScores ?? {},
-      preferences: { ...DEFAULT_STORE.preferences, ...(parsed.preferences ?? {}) },
-    };
+    return normalizeStore(JSON.parse(raw) as Partial<BassLabStore>);
   } catch {
     return DEFAULT_STORE;
   }
+}
+
+const EXPORT_FORMAT = 'basslab-studio-progress';
+const EXPORT_VERSION = 1;
+
+/** JSON para levar o progresso de um aparelho para outro (tablet <-> PC). */
+export function exportStoreJson(store: BassLabStore, now = new Date()): string {
+  return JSON.stringify(
+    { format: EXPORT_FORMAT, version: EXPORT_VERSION, exportedAt: now.toISOString(), data: store },
+    null,
+    2
+  );
+}
+
+/**
+ * Lê um backup exportado. Mescla com o progresso atual mantendo o melhor resultado de cada
+ * lição e música; as preferências do backup substituem as atuais.
+ */
+export function importStoreJson(text: string, current: BassLabStore): BassLabStore {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new Error('Arquivo não é um JSON válido.', { cause: err });
+  }
+  const obj = parsed as { format?: unknown; version?: unknown; data?: unknown };
+  if (!obj || obj.format !== EXPORT_FORMAT || typeof obj.data !== 'object') {
+    throw new Error('Arquivo não é um backup de progresso do BassLab Studio.');
+  }
+  if (typeof obj.version === 'number' && obj.version > EXPORT_VERSION) {
+    throw new Error('Backup feito numa versão mais nova do app. Atualize a página e tente de novo.');
+  }
+  const incoming = normalizeStore(obj.data as Partial<BassLabStore>);
+
+  const lessons = { ...current.lessons };
+  for (const [id, inc] of Object.entries(incoming.lessons)) {
+    const prev = lessons[id];
+    lessons[id] = prev
+      ? {
+          completed: prev.completed || inc.completed,
+          bestAccuracy: Math.max(prev.bestAccuracy, inc.bestAccuracy),
+          bestScore: Math.max(prev.bestScore, inc.bestScore),
+          lastPracticedAt: prev.lastPracticedAt > inc.lastPracticedAt ? prev.lastPracticedAt : inc.lastPracticedAt,
+        }
+      : inc;
+  }
+  const songScores = { ...current.songScores };
+  for (const [key, inc] of Object.entries(incoming.songScores)) {
+    const prev = songScores[key];
+    songScores[key] = prev
+      ? {
+          songTitle: inc.songTitle || prev.songTitle,
+          bestScore: Math.max(prev.bestScore, inc.bestScore),
+          bestAccuracy: Math.max(prev.bestAccuracy, inc.bestAccuracy),
+          stars: Math.max(prev.stars, inc.stars) as 1 | 2 | 3,
+        }
+      : inc;
+  }
+  const merged: BassLabStore = { lessons, songScores, preferences: incoming.preferences };
+  saveStore(merged);
+  return merged;
 }
 
 export function saveStore(store: BassLabStore): void {

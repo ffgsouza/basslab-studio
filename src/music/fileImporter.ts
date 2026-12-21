@@ -387,7 +387,8 @@ export async function parseImportedMusicFile(file: File): Promise<ParsedMusicFil
       return parseMidiFileBuffer(buffer, file.name);
     } catch (err) {
       throw new Error(
-        `Não foi possível ler o arquivo MIDI "${file.name}": ${err instanceof Error ? err.message : String(err)}`
+        `Não foi possível ler o arquivo MIDI "${file.name}": ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err }
       );
     }
   }
@@ -406,7 +407,8 @@ export async function parseImportedMusicFile(file: File): Promise<ParsedMusicFil
       return await parseAlphaTabBuffer(buffer, file.name);
     } catch (err) {
       throw new Error(
-        `Não foi possível importar "${file.name}". Verifique se o arquivo Guitar Pro ou MusicXML é válido. (${err instanceof Error ? err.message : String(err)})`
+        `Não foi possível importar "${file.name}". Verifique se o arquivo Guitar Pro ou MusicXML é válido. (${err instanceof Error ? err.message : String(err)})`,
+        { cause: err }
       );
     }
   }

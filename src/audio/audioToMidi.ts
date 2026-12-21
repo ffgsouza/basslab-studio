@@ -392,8 +392,8 @@ export async function convertAudioFileToBassMidi(
   const processedBuffer = await decodeAndFilterToMono(file, isolateBassFilter);
   const baseTitle = file.name.replace(/\.(mp3|wav|m4a|ogg|flac|aac)$/i, '');
 
-  let notes: ExtractedBassNote[] = [];
-  let engineUsed: AudioToMidiEngine = engine;
+  let notes: ExtractedBassNote[];
+  let engineUsed: AudioToMidiEngine;
   let fallbackReason: string | undefined;
 
   if (engine === 'basic-pitch') {

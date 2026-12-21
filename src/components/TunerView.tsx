@@ -85,8 +85,9 @@ export const TunerView: React.FC<TunerViewProps> = ({
   const timersRef = useRef<number[]>([]);
 
   useEffect(() => {
+    const timers = timersRef.current;
     return () => {
-      timersRef.current.forEach((t) => window.clearTimeout(t));
+      timers.forEach((t) => window.clearTimeout(t));
     };
   }, []);
 

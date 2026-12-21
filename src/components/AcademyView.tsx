@@ -1,18 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
+  Download,
   Gamepad2,
   GraduationCap,
   Guitar,
   Sparkles,
+  Upload,
 } from 'lucide-react';
 import {
   ACADEMIC_CURRICULUM,
   AcademicLesson,
   CurriculumLevel,
 } from '../curriculum/academicCurriculum';
-import { BassLabStore } from '../curriculum/progressStore';
+import { BassLabStore, exportStoreJson, importStoreJson } from '../curriculum/progressStore';
 import { midiToNoteName } from '../music/tuning';
 import { BassTuning } from '../music/types';
 import { ContextualAIButton } from './ContextualAIButton';
@@ -23,6 +25,7 @@ interface AcademyViewProps {
   activeLessonId: string | null;
   onStartLesson: (lesson: AcademicLesson, destination: 'simulator' | 'minigame') => void;
   onAskAI?: (prompt: string) => void;
+  onReplaceStore?: (store: BassLabStore) => void;
 }
 
 const LEVELS: CurriculumLevel[] = [
@@ -39,7 +42,33 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
   activeLessonId,
   onStartLesson,
   onAskAI,
+  onReplaceStore,
 }) => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleExport = () => {
+    const blob = new Blob([exportStoreJson(store)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `basslab-progresso-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setBackupMsg({ ok: true, text: 'Progresso exportado.' });
+  };
+
+  const handleImportFile = async (file: File | undefined) => {
+    if (!file || !onReplaceStore) return;
+    try {
+      const merged = importStoreJson(await file.text(), store);
+      onReplaceStore(merged);
+      setBackupMsg({ ok: true, text: 'Progresso importado e mesclado com o deste aparelho.' });
+    } catch (err) {
+      setBackupMsg({ ok: false, text: err instanceof Error ? err.message : 'Falha ao importar.' });
+    }
+  };
+
   const [selectedLevel, setSelectedLevel] = useState<CurriculumLevel | 'Todos'>('Todos');
   const [selectedLessonId, setSelectedLessonId] = useState<string>(
     activeLessonId ?? ACADEMIC_CURRICULUM[0].id
@@ -107,6 +136,41 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                 style={{ width: `${progressPct}%`, backgroundColor: 'var(--primary-action)' }}
               />
             </div>
+            <div className="mt-2 flex gap-1.5">
+              <button
+                type="button"
+                onClick={handleExport}
+                title="Baixa um arquivo com seu progresso para levar a outro aparelho"
+                className="desk-btn flex items-center gap-1 px-2 py-1 text-[11px]"
+              >
+                <Download className="h-3 w-3" /> Exportar
+              </button>
+              {onReplaceStore && (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Mescla um progresso exportado em outro aparelho"
+                  className="desk-btn flex items-center gap-1 px-2 py-1 text-[11px]"
+                >
+                  <Upload className="h-3 w-3" /> Importar
+                </button>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={(e) => {
+                  void handleImportFile(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+            {backupMsg && (
+              <p className="mt-1 text-[11px]" style={{ color: backupMsg.ok ? 'var(--success)' : 'var(--danger)' }}>
+                {backupMsg.text}
+              </p>
+            )}
           </div>
         </div>
 
