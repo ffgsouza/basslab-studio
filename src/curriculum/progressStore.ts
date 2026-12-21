@@ -22,6 +22,10 @@ export interface UserPreferences {
   octaveTolerant: boolean;
   showNoteNames: boolean;
   theme: AppThemeId;
+  /** Latência calibrada (ms) entre o som esperado e a detecção do microfone. null = padrão. */
+  latencyMs: number | null;
+  /** Referência de afinação do afinador (Hz). */
+  a4Hz: number;
 }
 
 export interface BassLabStore {
@@ -41,6 +45,8 @@ const DEFAULT_STORE: BassLabStore = {
     octaveTolerant: true,
     showNoteNames: true,
     theme: 'claro',
+    latencyMs: null,
+    a4Hz: 440,
   },
 };
 

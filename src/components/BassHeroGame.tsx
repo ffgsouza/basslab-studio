@@ -17,7 +17,7 @@ import {
   DrumPatternId,
   recommendDrumPatternForSong,
 } from '../audio/drumMachine';
-import { AudioInputState, isPitchMatch } from '../audio/pitchDetector';
+import { AudioInputState, audioInputManager, isPitchMatch } from '../audio/pitchDetector';
 import {
   BeatClock,
   gridIndicesInRange,
@@ -54,7 +54,7 @@ interface FloatingJudgment {
 }
 
 const LOOKAHEAD_SEC = 2.2;
-const PERFECT_WINDOW_SEC = 0.18;
+const PERFECT_WINDOW_SEC = 0.09;
 const GOOD_WINDOW_SEC = 0.32;
 const KEY_MAP_4 = ['1', '2', '3', '4'];
 const KEY_MAP_5 = ['1', '2', '3', '4', '5'];
@@ -341,6 +341,11 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
         songBeatRef.current = Math.max(clockStartBeat, clock.beatAt(now));
         const currentBeat = songBeatRef.current;
 
+        const missRefBeat =
+          audioStateRef.current.isListening && !autoDemoRef.current
+            ? clock.beatAt(now - audioInputManager.getLatencySec())
+            : currentBeat;
+
         // Auto-Demo + Miss detection
         for (let i = 0; i < states.length; i++) {
           const ns = states[i];
@@ -352,7 +357,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
           }
 
           // Mark missed if passed beyond GOOD_WINDOW_SEC
-          const elapsedPastNoteSec = (currentBeat - ns.note.startBeat) * secPerBeat;
+          // Com microfone, espera a latência antes de dar a nota como perdida
+          const elapsedPastNoteSec = (missRefBeat - ns.note.startBeat) * secPerBeat;
           if (ns.status === 'pending' && elapsedPastNoteSec > GOOD_WINDOW_SEC) {
             registerMiss(ns);
           }
@@ -366,9 +372,11 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
           liveAudio.pitch &&
           nowMs - lastAudioHitTimeRef.current > 120
         ) {
+          // O som que o microfone ouve agora foi tocado "latência" segundos atrás
+          const micBeat = clock.beatAt(now - audioInputManager.getLatencySec());
           for (const ns of states) {
             if (ns.status !== 'pending') continue;
-            const deltaSec = (ns.note.startBeat - currentBeat) * secPerBeat;
+            const deltaSec = (ns.note.startBeat - micBeat) * secPerBeat;
             if (Math.abs(deltaSec) <= GOOD_WINDOW_SEC) {
               if (
                 isPitchMatch(liveAudio.pitch, ns.note.midi, {

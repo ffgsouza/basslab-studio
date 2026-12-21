@@ -1,4 +1,18 @@
 import { freqToMidi, midiToNoteName } from '../music/tuning';
+import { bassSynth } from './bassSynth';
+import {
+  DEFAULT_LATENCY_SEC,
+  findPitchMatch,
+  isOnset,
+  MatchOptions,
+  OnsetEvent,
+  PitchFrame,
+} from './timing';
+
+/** Tamanho da janela de análise. 4096 a 48 kHz = 85 ms, cobre dois períodos de B0. */
+export const ANALYSIS_WINDOW = 4096;
+/** Quanto histórico de pitch e de inícios de nota é mantido. */
+const HISTORY_SEC = 4;
 
 export interface PitchResult {
   frequency: number;
@@ -253,6 +267,10 @@ export class AudioInputManager {
   private lastEmittedMidi: number | null = null;
   private rafId: number | null = null;
   private midiHistory: PitchResult[] = [];
+  private pitchFrames: PitchFrame[] = [];
+  private onsets: OnsetEvent[] = [];
+  private lastFrame: PitchFrame | null = null;
+  private latencySec = DEFAULT_LATENCY_SEC;
   private listeners = new Set<AudioListener>();
 
   private state: AudioInputState = {
@@ -278,6 +296,28 @@ export class AudioInputManager {
     for (const listener of this.listeners) {
       listener({ ...this.state });
     }
+  }
+
+  /** Tempo atual do relógio compartilhado (o mesmo da síntese e do transporte). */
+  public getContextTime(): number {
+    return this.ctx?.currentTime ?? 0;
+  }
+
+  public setLatencyCompensation(sec: number | null): void {
+    this.latencySec = sec === null || !Number.isFinite(sec) ? DEFAULT_LATENCY_SEC : Math.max(0, Math.min(0.6, sec));
+  }
+
+  public getLatencySec(): number {
+    return this.latencySec;
+  }
+
+  /** Primeiro quadro com a nota alvo entre from e to (relógio do AudioContext). */
+  public findMatch(targetMidi: number, from: number, to: number, opts: MatchOptions): PitchFrame | null {
+    return findPitchMatch(this.pitchFrames, targetMidi, from, to, opts);
+  }
+
+  public getOnsets(from: number, to: number): OnsetEvent[] {
+    return this.onsets.filter((o) => o.time >= from && o.time <= to);
   }
 
   public getState(): AudioInputState {
@@ -342,9 +382,8 @@ export class AudioInputManager {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
       this.stream = stream;
 
-      const AudioCtx =
-        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
+      // Mesmo contexto da síntese: tempos de entrada e saída no mesmo relógio
+      const ctx = bassSynth.getContext();
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }
@@ -363,7 +402,7 @@ export class AudioInputManager {
       this.lowpass.frequency.setValueAtTime(380, ctx.currentTime);
 
       this.analyser = ctx.createAnalyser();
-      this.analyser.fftSize = 8192;
+      this.analyser.fftSize = ANALYSIS_WINDOW;
       this.buffer = new Float32Array(this.analyser.fftSize);
 
       this.source.connect(this.gainNode);
@@ -404,9 +443,7 @@ export class AudioInputManager {
     this.lowpass?.disconnect();
     this.analyser?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());
-    if (this.ctx && this.ctx.state !== 'closed') {
-      void this.ctx.close();
-    }
+    // O contexto é compartilhado com a síntese: não fechar
     this.ctx = null;
     this.stream = null;
     this.source = null;
@@ -418,6 +455,9 @@ export class AudioInputManager {
     this.decimated = null;
     this.lastEmittedMidi = null;
     this.midiHistory = [];
+    this.pitchFrames = [];
+    this.onsets = [];
+    this.lastFrame = null;
 
     this.state.isListening = false;
     this.state.pitch = null;
@@ -446,6 +486,20 @@ export class AudioInputManager {
       threshold: 0.21,
       rmsGate: this.state.rmsGate,
     });
+
+    // Histórico com tempo: o centro da janela representa o som analisado
+    const frameTime = this.ctx.currentTime - this.buffer.length / this.ctx.sampleRate / 2;
+    const frame: PitchFrame | null = rawPitch
+      ? { time: frameTime, midi: rawPitch.midi, exactMidi: rawPitch.exactMidi, clarity: rawPitch.clarity }
+      : null;
+    if (frame) {
+      if (isOnset(this.lastFrame, frame)) this.onsets.push({ time: frame.time, midi: frame.midi });
+      this.pitchFrames.push(frame);
+      this.lastFrame = frame;
+    }
+    const cutoff = frameTime - HISTORY_SEC;
+    while (this.pitchFrames.length > 0 && this.pitchFrames[0].time < cutoff) this.pitchFrames.shift();
+    while (this.onsets.length > 0 && this.onsets[0].time < cutoff) this.onsets.shift();
 
     if (rawPitch) {
       this.midiHistory.push(rawPitch);

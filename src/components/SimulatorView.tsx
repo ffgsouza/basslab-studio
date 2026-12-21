@@ -20,7 +20,13 @@ import {
   DrumPatternId,
   recommendDrumPatternForSong,
 } from '../audio/drumMachine';
-import { AudioInputState, isPitchMatch } from '../audio/pitchDetector';
+import { AudioInputState, audioInputManager, isPitchMatch } from '../audio/pitchDetector';
+import {
+  EVAL_WINDOW_AFTER_SEC,
+  EVAL_WINDOW_BEFORE_SEC,
+  formatTimingVerdict,
+  judgeTiming,
+} from '../audio/timing';
 import {
   BeatClock,
   gridIndicesInRange,
@@ -150,6 +156,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   mistakesRef.current = mistakes;
 
   const playheadBeatRef = useRef(0);
+  /** Desvios de tempo (s) das notas acertadas no modo acompanhar. */
+  const timingOffsetsRef = useRef<number[]>([]);
   const lastAcceptedAtRef = useRef(0);
   const lastWrongMidiRef = useRef<number | null>(null);
   const lastWrongAtRef = useRef(0);
@@ -164,6 +172,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     setHits(0);
     setMistakes(0);
     setFinished(false);
+    timingOffsetsRef.current = [];
     setAutoPluck(null);
     setDrumPattern(recommendDrumPatternForSong(song));
     playheadBeatRef.current = 0;
@@ -297,6 +306,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     let lastTriggeredIdx = -1;
     let lastWrittenBeat = Number.NaN;
     let raf = 0;
+    // Notas aguardando avaliação pelo microfone (tempo esperado no relógio do áudio)
+    let pendingEvals: Array<{ midi: number; expected: number }> = [];
 
     const restartAt = (beat: number) => {
       clock = new BeatClock(beat, ctx.currentTime + START_DELAY_SEC, song.bpm * speedRef.current);
@@ -305,6 +316,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
       uiIteration = 0;
       const firstIdx = song.notes.findIndex((n) => n.startBeat >= beat);
       lastTriggeredIdx = (firstIdx === -1 ? song.notes.length : firstIdx) - 1;
+      pendingEvals = [];
       playheadBeatRef.current = beat;
       lastWrittenBeat = beat;
     };
@@ -398,21 +410,36 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
           tick: nowMs + i * 0.001,
         });
 
-        // Live mic feedback while playing along
-        const liveAudio = audioStateRef.current;
-        if (liveAudio.isListening && liveAudio.pitch) {
-          if (isPitchMatch(liveAudio.pitch, n.midi, { octaveTolerant: octaveTolerantRef.current })) {
-            setHits((h) => h + 1);
-            setValidationStatus('correct');
-            setFeedbackMsg(`No tempo! ${midiToNoteName(n.midi)} correta`);
-          } else {
-            setValidationStatus('idle');
-          }
+        if (audioStateRef.current.isListening) {
+          // Avalia depois, numa janela em torno do tempo esperado + latência calibrada
+          pendingEvals.push({ midi: n.midi, expected: clock.timeAt(uiIteration * totalBeats + n.startBeat) });
         } else {
           setValidationStatus('idle');
           setFeedbackMsg(
             `Reproduzindo: ${midiToNoteName(n.midi)} (Corda ${tuning.strings[n.stringIndex]?.shortName} • Casa ${n.fret})`
           );
+        }
+      }
+
+      // Avaliação com compensação de latência
+      if (pendingEvals.length > 0) {
+        const latency = audioInputManager.getLatencySec();
+        while (pendingEvals.length > 0 && now >= pendingEvals[0].expected + latency + EVAL_WINDOW_AFTER_SEC) {
+          const ev = pendingEvals.shift()!;
+          const center = ev.expected + latency;
+          const match = audioInputManager.findMatch(ev.midi, center - EVAL_WINDOW_BEFORE_SEC, center + EVAL_WINDOW_AFTER_SEC, {
+            octaveTolerant: octaveTolerantRef.current,
+          });
+          if (match) {
+            const verdict = judgeTiming(match.time, ev.expected, latency);
+            timingOffsetsRef.current.push(verdict.offsetSec);
+            setHits((h) => h + 1);
+            setValidationStatus('correct');
+            setFeedbackMsg(`${midiToNoteName(ev.midi)} certa, ${formatTimingVerdict(verdict)}`);
+          } else {
+            setValidationStatus('wrong');
+            setFeedbackMsg(`Não ouvi ${midiToNoteName(ev.midi)} no tempo`);
+          }
         }
       }
 
@@ -471,6 +498,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     setHits(0);
     setMistakes(0);
     setFinished(false);
+    timingOffsetsRef.current = [];
     setAutoPluck(null);
     playheadBeatRef.current = 0;
     setValidationStatus('idle');
@@ -484,6 +512,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
       setHits(0);
       setMistakes(0);
       setFinished(false);
+      timingOffsetsRef.current = [];
       playheadBeatRef.current = 0;
       setValidationStatus('idle');
       setIsPlaying(true);
