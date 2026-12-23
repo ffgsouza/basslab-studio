@@ -66,3 +66,12 @@ npx wrangler pages dev dist
 3. O app é um PWA: depois da primeira visita funciona offline. Para pegar uma versão nova, feche e
    abra a aba (o service worker atualiza sozinho). `sw.js` e o manifest são servidos sem cache
    (ver `public/_headers`).
+
+## Projeto criado como Worker (Workers Builds)
+
+Se o projeto no painel foi criado em **Workers** (o check no PR se chama "Workers Builds"), o
+`wrangler.jsonc` da raiz cuida de tudo: roda `npm run build`, publica `dist/` como arquivos
+estáticos e passa só `/api/*` pelo Worker de `worker/index.ts`, que usa a mesma lógica da Pages
+Function (`src/ai/serverProxy.ts`). As variáveis e segredos (`AI_API_KEY`, `AI_PROVIDER`,
+`AI_MODEL`, `BASSLAB_ACCESS_TOKEN`) vão em **Workers > basslab-studio > Settings > Variables and
+Secrets**. Prévias de PR saem em `https://<versão>-basslab-studio.<subdomínio>.workers.dev`.
