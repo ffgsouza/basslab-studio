@@ -1,4 +1,18 @@
 import { freqToMidi, midiToNoteName } from '../music/tuning';
+import { bassSynth } from './bassSynth';
+import {
+  DEFAULT_LATENCY_SEC,
+  findPitchMatch,
+  isOnset,
+  MatchOptions,
+  OnsetEvent,
+  PitchFrame,
+} from './timing';
+
+/** Tamanho da janela de análise. 4096 a 48 kHz = 85 ms, cobre dois períodos de B0. */
+export const ANALYSIS_WINDOW = 4096;
+/** Quanto histórico de pitch e de inícios de nota é mantido. */
+const HISTORY_SEC = 4;
 
 export interface PitchResult {
   frequency: number;
@@ -155,6 +169,44 @@ export function detectPitchYIN(
   };
 }
 
+/** Taxa alvo da análise depois da decimação. 8 kHz mantém o erro abaixo de 2 cents até C4. */
+export const PITCH_ANALYSIS_TARGET_RATE = 8000;
+
+/** Fator inteiro de decimação para chegar perto de PITCH_ANALYSIS_TARGET_RATE. */
+export function pitchDecimationFactor(sampleRate: number): number {
+  return Math.max(1, Math.floor(sampleRate / PITCH_ANALYSIS_TARGET_RATE));
+}
+
+/**
+ * Decima o sinal por média de blocos (filtro boxcar + subamostragem). O sinal já chega
+ * aqui com passa-baixa em 380 Hz, então o boxcar basta como anti-alias. Reduz o custo
+ * do YIN (quadrático no tamanho da janela) por ~factor².
+ */
+export function decimateBuffer(
+  input: Float32Array,
+  factor: number,
+  output?: Float32Array
+): Float32Array {
+  const f = Math.max(1, Math.floor(factor));
+  const outLen = Math.floor(input.length / f);
+  const out = output && output.length === outLen ? output : new Float32Array(outLen);
+  if (f === 1) {
+    out.set(input.subarray(0, outLen));
+    return out;
+  }
+  const inv = 1 / f;
+  for (let i = 0; i < outLen; i++) {
+    let sum = 0;
+    const base = i * f;
+    for (let k = 0; k < f; k++) sum += input[base + k];
+    out[i] = sum * inv;
+  }
+  return out;
+}
+
+/** Intervalo mínimo entre notificações de estado quando a nota não mudou (~20 Hz). */
+const EMIT_INTERVAL_MS = 50;
+
 export interface PitchMatchOptions {
   octaveTolerant: boolean;
   centsTolerance?: number;
@@ -210,8 +262,15 @@ export class AudioInputManager {
   private lowpass: BiquadFilterNode | null = null;
   private analyser: AnalyserNode | null = null;
   private buffer: Float32Array | null = null;
+  private decimated: Float32Array | null = null;
+  private lastEmitMs = 0;
+  private lastEmittedMidi: number | null = null;
   private rafId: number | null = null;
   private midiHistory: PitchResult[] = [];
+  private pitchFrames: PitchFrame[] = [];
+  private onsets: OnsetEvent[] = [];
+  private lastFrame: PitchFrame | null = null;
+  private latencySec = DEFAULT_LATENCY_SEC;
   private listeners = new Set<AudioListener>();
 
   private state: AudioInputState = {
@@ -237,6 +296,28 @@ export class AudioInputManager {
     for (const listener of this.listeners) {
       listener({ ...this.state });
     }
+  }
+
+  /** Tempo atual do relógio compartilhado (o mesmo da síntese e do transporte). */
+  public getContextTime(): number {
+    return this.ctx?.currentTime ?? 0;
+  }
+
+  public setLatencyCompensation(sec: number | null): void {
+    this.latencySec = sec === null || !Number.isFinite(sec) ? DEFAULT_LATENCY_SEC : Math.max(0, Math.min(0.6, sec));
+  }
+
+  public getLatencySec(): number {
+    return this.latencySec;
+  }
+
+  /** Primeiro quadro com a nota alvo entre from e to (relógio do AudioContext). */
+  public findMatch(targetMidi: number, from: number, to: number, opts: MatchOptions): PitchFrame | null {
+    return findPitchMatch(this.pitchFrames, targetMidi, from, to, opts);
+  }
+
+  public getOnsets(from: number, to: number): OnsetEvent[] {
+    return this.onsets.filter((o) => o.time >= from && o.time <= to);
   }
 
   public getState(): AudioInputState {
@@ -301,9 +382,8 @@ export class AudioInputManager {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
       this.stream = stream;
 
-      const AudioCtx =
-        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
+      // Mesmo contexto da síntese: tempos de entrada e saída no mesmo relógio
+      const ctx = bassSynth.getContext();
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }
@@ -322,7 +402,7 @@ export class AudioInputManager {
       this.lowpass.frequency.setValueAtTime(380, ctx.currentTime);
 
       this.analyser = ctx.createAnalyser();
-      this.analyser.fftSize = 8192;
+      this.analyser.fftSize = ANALYSIS_WINDOW;
       this.buffer = new Float32Array(this.analyser.fftSize);
 
       this.source.connect(this.gainNode);
@@ -363,9 +443,7 @@ export class AudioInputManager {
     this.lowpass?.disconnect();
     this.analyser?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());
-    if (this.ctx && this.ctx.state !== 'closed') {
-      void this.ctx.close();
-    }
+    // O contexto é compartilhado com a síntese: não fechar
     this.ctx = null;
     this.stream = null;
     this.source = null;
@@ -374,7 +452,12 @@ export class AudioInputManager {
     this.lowpass = null;
     this.analyser = null;
     this.buffer = null;
+    this.decimated = null;
+    this.lastEmittedMidi = null;
     this.midiHistory = [];
+    this.pitchFrames = [];
+    this.onsets = [];
+    this.lastFrame = null;
 
     this.state.isListening = false;
     this.state.pitch = null;
@@ -395,12 +478,28 @@ export class AudioInputManager {
     const rms = Math.sqrt(sumSq / this.buffer.length);
     this.state.rms = rms;
 
-    const rawPitch = detectPitchYIN(this.buffer, this.ctx.sampleRate, {
+    const factor = pitchDecimationFactor(this.ctx.sampleRate);
+    this.decimated = decimateBuffer(this.buffer, factor, this.decimated ?? undefined);
+    const rawPitch = detectPitchYIN(this.decimated, this.ctx.sampleRate / factor, {
       minFreq: 28,
       maxFreq: 450,
       threshold: 0.21,
       rmsGate: this.state.rmsGate,
     });
+
+    // Histórico com tempo: o centro da janela representa o som analisado
+    const frameTime = this.ctx.currentTime - this.buffer.length / this.ctx.sampleRate / 2;
+    const frame: PitchFrame | null = rawPitch
+      ? { time: frameTime, midi: rawPitch.midi, exactMidi: rawPitch.exactMidi, clarity: rawPitch.clarity }
+      : null;
+    if (frame) {
+      if (isOnset(this.lastFrame, frame)) this.onsets.push({ time: frame.time, midi: frame.midi });
+      this.pitchFrames.push(frame);
+      this.lastFrame = frame;
+    }
+    const cutoff = frameTime - HISTORY_SEC;
+    while (this.pitchFrames.length > 0 && this.pitchFrames[0].time < cutoff) this.pitchFrames.shift();
+    while (this.onsets.length > 0 && this.onsets[0].time < cutoff) this.onsets.shift();
 
     if (rawPitch) {
       this.midiHistory.push(rawPitch);
@@ -415,7 +514,15 @@ export class AudioInputManager {
       this.state.pitch = null;
     }
 
-    this.emit();
+    // Notifica na hora quando a nota muda (ou some), e no máximo a ~20 Hz no resto.
+    // Antes era a cada quadro, o que re-renderizava o app inteiro 60 vezes por segundo.
+    const midiNow = this.state.pitch?.midi ?? null;
+    const nowMs = performance.now();
+    if (midiNow !== this.lastEmittedMidi || nowMs - this.lastEmitMs >= EMIT_INTERVAL_MS) {
+      this.lastEmittedMidi = midiNow;
+      this.lastEmitMs = nowMs;
+      this.emit();
+    }
     this.rafId = requestAnimationFrame(this.loop);
   };
 }

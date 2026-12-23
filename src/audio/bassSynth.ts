@@ -195,12 +195,13 @@ class BassSynthEngine {
     rootPc: number,
     intervals: number[],
     durationSec = 1.4,
-    velocity = 0.55
+    velocity = 0.55,
+    startTime?: number
   ): void {
     const ctx = this.getContext();
     if (!this.compressor) return;
 
-    const now = ctx.currentTime + 0.006;
+    const now = Math.max(ctx.currentTime, startTime ?? ctx.currentTime + 0.006);
     const dur = Math.max(0.15, Math.min(4.5, durationSec));
     const amp = Math.max(0.05, Math.min(1, velocity));
 

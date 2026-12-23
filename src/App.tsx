@@ -9,6 +9,7 @@ import { DesktopStatusBar } from './components/DesktopStatusBar';
 import { LibrarySidebar } from './components/LibrarySidebar';
 import { SimulatorView } from './components/SimulatorView';
 import { SongImporterView } from './components/SongImporterView';
+import { TunerView } from './components/TunerView';
 import { YouTubeStudioView } from './components/YouTubeStudioView';
 import { ACADEMIC_CURRICULUM, AcademicLesson } from './curriculum/academicCurriculum';
 import {
@@ -61,6 +62,11 @@ export const App: React.FC = () => {
 
   const dragStartXRef = useRef(0);
   const dragStartWidthRef = useRef(390);
+
+  const latencyMsPref = store.preferences.latencyMs;
+  useEffect(() => {
+    audioInputManager.setLatencyCompensation(latencyMsPref === null ? null : latencyMsPref / 1000);
+  }, [latencyMsPref]);
 
   useEffect(() => {
     const unsub = audioInputManager.subscribe(setAudioState);
@@ -293,6 +299,17 @@ export const App: React.FC = () => {
               />
             )}
 
+            {activeTab === 'tuner' && (
+              <TunerView
+                tuning={tuning}
+                audioState={audioState}
+                a4Hz={store.preferences.a4Hz}
+                onChangeA4={(a4Hz) => setStore((prev) => updatePreferences(prev, { a4Hz }))}
+                latencyMs={store.preferences.latencyMs}
+                onChangeLatency={(latencyMs) => setStore((prev) => updatePreferences(prev, { latencyMs }))}
+              />
+            )}
+
             {activeTab === 'importer' && (
               <SongImporterView
                 tuning={tuning}
@@ -332,6 +349,7 @@ export const App: React.FC = () => {
                 activeLessonId={activeLessonId}
                 onStartLesson={handleStartLesson}
                 onAskAI={handleAskContextualAI}
+                onReplaceStore={setStore}
               />
             )}
           </div>

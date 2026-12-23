@@ -1,3 +1,4 @@
+import { dominantTempo } from './practice';
 import { Midi } from '@tonejs/midi';
 import { optimizeBassFingering } from './fingering';
 import { detectChordsFromMidiTracks } from './midiChordDetector';
@@ -73,11 +74,61 @@ function isLikelyBassTrack(
   return scoreBassTrack(name, program, family, avgMidi, noteCount, false, stringCount) >= 70;
 }
 
+const PERCUSSION_NAME_PATTERN =
+  /(?<![\p{L}\d])(drums?|drum\s*kit|drumkit|percussion|percuss[aã]o|bateria|batera)(?![\p{L}\d])/iu;
+
+export interface PercussionHints {
+  name?: string;
+  /** Canal MIDI 0-based (9 = canal 10, General MIDI percussion). */
+  channel?: number;
+  /** Flag de percussão do próprio parser (tonejs instrument.percussion, alphaTab staff.isPercussion). */
+  flaggedPercussion?: boolean;
+  /** Família GM do tonejs ("drums" no canal 10, "percussive" para GM 112-119). */
+  family?: string;
+  program?: number;
+}
+
+/**
+ * Detecta faixa de percussão. Canal 10 e flags do parser têm prioridade; o nome só é usado
+ * como último recurso, com borda de palavra, para não marcar "Percussive Organ" (GM #17)
+ * e nunca em faixas cujo programa GM é de baixo (32-39).
+ */
+export function isPercussionTrack(hints: PercussionHints): boolean {
+  if (hints.channel === 9) return true;
+  if (hints.flaggedPercussion) return true;
+  if (hints.family && /^(drums|percussive)$/i.test(hints.family.trim())) return true;
+  if (hints.program !== undefined && hints.program >= 32 && hints.program <= 39) return false;
+  return PERCUSSION_NAME_PATTERN.test(hints.name ?? '');
+}
+
+/**
+ * Escolhe a faixa recomendada: maior scoreBassTrack entre as faixas que não são percussão;
+ * empate desempata pela média de altura mais grave.
+ */
+export function pickRecommendedTrackIndex(
+  tracks: ImportedTrackSummary[],
+  scores: Map<number, number>
+): number {
+  const nonPerc = tracks.filter((t) => !t.isPercussion);
+  const candidates = nonPerc.length > 0 ? nonPerc : tracks;
+  const best = [...candidates].sort((a, b) => {
+    const scoreDiff = (scores.get(b.index) ?? -1000) - (scores.get(a.index) ?? -1000);
+    if (scoreDiff !== 0) return scoreDiff;
+    return a.avgMidi - b.avgMidi;
+  })[0];
+  return (best ?? tracks[0]).index;
+}
+
 export function parseMidiFileBuffer(buffer: ArrayBuffer, fileName: string): ParsedMusicFile {
   const midi = new Midi(buffer);
   const ppq = midi.header.ppq || 480;
-  const firstTempo = midi.header.tempos[0]?.bpm ?? 110;
-  const bpm = Math.max(40, Math.min(240, Math.round(firstTempo)));
+  // Andamento predominante (não o primeiro): introduções e "120 padrão" no tick 0 enganam
+  const mainTempo = dominantTempo(
+    midi.header.tempos.map((t) => ({ ticks: t.ticks, bpm: t.bpm })),
+    midi.durationTicks,
+    110
+  );
+  const bpm = Math.max(40, Math.min(240, Math.round(mainTempo)));
   const ts = midi.header.timeSignatures[0]?.timeSignature;
   const timeSignature: [number, number] = ts && ts.length >= 2 ? [ts[0], ts[1]] : [4, 4];
 
@@ -91,11 +142,13 @@ export function parseMidiFileBuffer(buffer: ArrayBuffer, fileName: string): Pars
     const family = tr.instrument?.family;
     const name = tr.name?.trim() || `Faixa ${idx + 1}`;
     const instrumentName = tr.instrument?.name || `GM #${program ?? 0}`;
-    const isPercussion =
-      tr.channel === 9 ||
-      Boolean(tr.instrument?.percussion) ||
-      /drum|perc/i.test(family ?? '') ||
-      /drum|perc/i.test(name);
+    const isPercussion = isPercussionTrack({
+      name: tr.name,
+      channel: tr.channel,
+      flaggedPercussion: tr.instrument?.percussion,
+      family,
+      program,
+    });
     const score = scoreBassTrack(name, program, family, avgMidi, tr.notes.length, isPercussion);
     bassScores.set(idx, score);
 
@@ -114,21 +167,18 @@ export function parseMidiFileBuffer(buffer: ArrayBuffer, fileName: string): Pars
     throw new Error('O arquivo MIDI não contém faixas com notas válidas.');
   }
 
-  // Pick best non-percussion bass track using scoreBassTrack
-  const nonPerc = tracks.filter((t) => !t.isPercussion);
-  const candidates = nonPerc.length > 0 ? nonPerc : tracks;
-  const bestScored = [...candidates].sort((a, b) => {
-    const scoreDiff = (bassScores.get(b.index) ?? -1000) - (bassScores.get(a.index) ?? -1000);
-    if (scoreDiff !== 0) return scoreDiff;
-    return a.avgMidi - b.avgMidi;
-  })[0];
-  const recommendedTrackIndex = (bestScored ?? tracks[0]).index;
+  const recommendedTrackIndex = pickRecommendedTrackIndex(tracks, bassScores);
 
   const title = midi.name?.trim() || fileName.replace(/\.(mid|midi)$/i, '');
 
   const harmonicTracks = midi.tracks.map((tr) => ({
-    isPercussion:
-      tr.channel === 9 || /drum|perc/i.test(tr.instrument?.family ?? '') || /drum|perc/i.test(tr.name ?? ''),
+    isPercussion: isPercussionTrack({
+      name: tr.name,
+      channel: tr.channel,
+      flaggedPercussion: tr.instrument?.percussion,
+      family: tr.instrument?.family,
+      program: tr.instrument?.number,
+    }),
     notes: tr.notes.map((n) => ({
       midi: n.midi,
       startBeat: n.ticks / ppq,
@@ -190,7 +240,7 @@ export function parseMidiFileBuffer(buffer: ArrayBuffer, fileName: string): Pars
   };
 }
 
-async function parseAlphaTabBuffer(buffer: ArrayBuffer, fileName: string): Promise<ParsedMusicFile> {
+export async function parseAlphaTabBuffer(buffer: ArrayBuffer, fileName: string): Promise<ParsedMusicFile> {
   const alphaTab = await import('@coderline/alphatab');
   const settings = new alphaTab.Settings();
   const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(buffer), settings);
@@ -202,6 +252,7 @@ async function parseAlphaTabBuffer(buffer: ArrayBuffer, fileName: string): Promi
     : [4, 4];
 
   const tracks: ImportedTrackSummary[] = [];
+  const bassScores = new Map<number, number>();
 
   score.tracks.forEach((tr, idx) => {
     let noteCount = 0;
@@ -226,11 +277,15 @@ async function parseAlphaTabBuffer(buffer: ArrayBuffer, fileName: string): Promi
     if (noteCount === 0) return;
     const avgMidi = midiSum / noteCount;
     const program = tr.playbackInfo?.program;
-    const name = tr.name?.trim() || `Faixa ${idx + 1}`;
-    const isPercussion =
-      tr.playbackInfo?.primaryChannel === 9 ||
-      Boolean(staff?.isPercussion) ||
-      /drum|perc/i.test(name);
+    // alphaTab troca espaços por NBSP (U+00A0) nos nomes vindos de MusicXML
+    const name = tr.name?.replace(/\u00a0/g, ' ').trim() || `Faixa ${idx + 1}`;
+    const isPercussion = isPercussionTrack({
+      name,
+      channel: tr.playbackInfo?.primaryChannel,
+      flaggedPercussion: staff?.isPercussion,
+      program,
+    });
+    bassScores.set(idx, scoreBassTrack(name, program, undefined, avgMidi, noteCount, isPercussion, stringCount));
     tracks.push({
       index: idx,
       name,
@@ -246,9 +301,7 @@ async function parseAlphaTabBuffer(buffer: ArrayBuffer, fileName: string): Promi
     throw new Error('Nenhuma faixa com notas encontrada no arquivo.');
   }
 
-  const likelyBass = tracks.find((t) => t.isLikelyBass);
-  const lowestAvg = [...tracks].sort((a, b) => a.avgMidi - b.avgMidi)[0];
-  const recommendedTrackIndex = (likelyBass ?? lowestAvg).index;
+  const recommendedTrackIndex = pickRecommendedTrackIndex(tracks, bassScores);
   const title = score.title?.trim() || fileName.replace(/\.(gp3|gp4|gp5|gpx|gp|xml|musicxml|mxl)$/i, '');
   const artist = score.artist?.trim() || undefined;
 
@@ -381,7 +434,8 @@ export async function parseImportedMusicFile(file: File): Promise<ParsedMusicFil
       return parseMidiFileBuffer(buffer, file.name);
     } catch (err) {
       throw new Error(
-        `Não foi possível ler o arquivo MIDI "${file.name}": ${err instanceof Error ? err.message : String(err)}`
+        `Não foi possível ler o arquivo MIDI "${file.name}": ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err }
       );
     }
   }
@@ -400,7 +454,8 @@ export async function parseImportedMusicFile(file: File): Promise<ParsedMusicFil
       return await parseAlphaTabBuffer(buffer, file.name);
     } catch (err) {
       throw new Error(
-        `Não foi possível importar "${file.name}". Verifique se o arquivo Guitar Pro ou MusicXML é válido. (${err instanceof Error ? err.message : String(err)})`
+        `Não foi possível importar "${file.name}". Verifique se o arquivo Guitar Pro ou MusicXML é válido. (${err instanceof Error ? err.message : String(err)})`,
+        { cause: err }
       );
     }
   }
@@ -416,7 +471,7 @@ export async function parseImportedMusicFile(file: File): Promise<ParsedMusicFil
  * Track 0: Drums (channel 9, placed before bass intentionally to validate percussion rejection)
  * Track 1: Electric Piano (chords)
  * Track 2: Acoustic Guitar (arpeggio)
- * Track 3: Electric Bass (Finger) (GM #33, 24+ grooving bass notes)
+ * Track 3: Electric Bass (Finger) (GM #33, 24 grooving bass notes)
  */
 export function createDemoMultiTrackMidiBuffer(): ArrayBuffer {
   const midi = new Midi();
@@ -488,7 +543,7 @@ export function createDemoMultiTrackMidiBuffer(): ArrayBuffer {
     });
   });
 
-  // Track 3: Electric Bass (Finger) — 32 grooving notes
+  // Track 3: Electric Bass (Finger) — 24 grooving notes (4 compassos x 6)
   const bass = midi.addTrack();
   bass.name = 'Electric Bass (Finger)';
   bass.channel = 1;

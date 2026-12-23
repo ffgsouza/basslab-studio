@@ -17,7 +17,13 @@ import {
   DrumPatternId,
   recommendDrumPatternForSong,
 } from '../audio/drumMachine';
-import { AudioInputState, isPitchMatch } from '../audio/pitchDetector';
+import { AudioInputState, audioInputManager, isPitchMatch } from '../audio/pitchDetector';
+import {
+  BeatClock,
+  gridIndicesInRange,
+  SCHEDULE_AHEAD_SEC,
+  START_DELAY_SEC,
+} from '../audio/transport';
 import { ACADEMIC_CURRICULUM } from '../curriculum/academicCurriculum';
 import { midiToNoteName, midiToShortName } from '../music/tuning';
 import { BassTuning, PlayableSong, SongNote } from '../music/types';
@@ -48,7 +54,7 @@ interface FloatingJudgment {
 }
 
 const LOOKAHEAD_SEC = 2.2;
-const PERFECT_WINDOW_SEC = 0.18;
+const PERFECT_WINDOW_SEC = 0.09;
 const GOOD_WINDOW_SEC = 0.32;
 const KEY_MAP_4 = ['1', '2', '3', '4'];
 const KEY_MAP_5 = ['1', '2', '3', '4', '5'];
@@ -88,11 +94,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
   // Mutable beat-based simulation refs (allows live speed changes without restarting!)
   const countInBeats = song.timeSignature[0] || 4;
   const songBeatRef = useRef<number>(-countInBeats);
-  const lastFrameRef = useRef<number>(0);
   const noteStatesRef = useRef<NoteState[]>([]);
-  const lastMetronomeBeatRef = useRef<number>(-999);
-  const lastDrumStepRef = useRef<number>(-1);
-  const lastSynthIdxRef = useRef<number>(-1);
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
   const maxComboRef = useRef(0);
@@ -137,10 +139,6 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
       rebuildNotes();
       const leadBeats = song.timeSignature[0] || 4;
       songBeatRef.current = -leadBeats;
-      lastFrameRef.current = 0;
-      lastMetronomeBeatRef.current = -leadBeats - 1;
-      lastDrumStepRef.current = -1;
-      lastSynthIdxRef.current = -1;
       scoreRef.current = 0;
       comboRef.current = 0;
       maxComboRef.current = 0;
@@ -275,6 +273,10 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
   // Main 60fps Canvas Loop + Beat-Based Audio Pitch Matching + Metronome
   useEffect(() => {
     let rafId = 0;
+    const audioCtx = isPlaying ? bassSynth.getContext() : null;
+    let clock: BeatClock | null = null;
+    let clockStartBeat = 0;
+    let scheduledUntil = 0;
 
     const renderFrame = (nowMs: number) => {
       const canvas = canvasRef.current;
@@ -285,48 +287,68 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
       const effectiveBpm = song.bpm * speedRef.current;
       const secPerBeat = 60 / effectiveBpm;
 
-      // Advance beat clock if playing
-      if (isPlaying) {
-        if (lastFrameRef.current === 0) lastFrameRef.current = nowMs;
-        const dt = Math.min(0.05, Math.max(0, (nowMs - lastFrameRef.current) / 1000));
-        lastFrameRef.current = nowMs;
-        songBeatRef.current += dt * (effectiveBpm / 60);
+      // Transporte no relógio do AudioContext, com sons agendados à frente
+      if (isPlaying && audioCtx) {
+        const now = audioCtx.currentTime;
+        if (!clock) {
+          clockStartBeat = songBeatRef.current;
+          clock = new BeatClock(clockStartBeat, now + START_DELAY_SEC, effectiveBpm);
+          scheduledUntil = clockStartBeat;
+        }
+        if (effectiveBpm !== clock.bpm) {
+          clock.setBpm(effectiveBpm, Math.max(now, clock.timeAt(scheduledUntil)));
+        }
 
+        const states = noteStatesRef.current;
+        const lastState = states[states.length - 1];
+        const songEndBeat = lastState
+          ? lastState.note.startBeat + Math.max(2, lastState.note.durationBeats + 1)
+          : 4;
+
+        const horizon = Math.min(songEndBeat, clock.beatAt(now + SCHEDULE_AHEAD_SEC));
+        if (horizon > scheduledUntil) {
+          const tsNum = song.timeSignature[0] || 4;
+          // Metronome clicks on integer beats (including count-in)
+          if (metronomeRef.current) {
+            for (const b of gridIndicesInRange(scheduledUntil, horizon, 1)) {
+              bassSynth.playMetronomeClick(((b % tsNum) + tsNum) % tsNum === 0, clock.timeAt(b));
+            }
+          }
+          // 16th-note drum loop once music starts (beat >= 0)
+          if (drumsRef.current) {
+            for (const step of gridIndicesInRange(Math.max(0, scheduledUntil), horizon, 0.25)) {
+              drumMachine.triggerStep(drumPatternRef.current, step, clock.timeAt(step * 0.25));
+            }
+          }
+          // Guide synth at exact note onset
+          if (guideSynthRef.current) {
+            const beatSec = 60 / clock.bpm;
+            for (const ns of states) {
+              const b = ns.note.startBeat;
+              if (b < scheduledUntil || b >= horizon) continue;
+              bassSynth.playNoteAtTime(
+                ns.note.midi,
+                clock.timeAt(b),
+                Math.max(0.14, ns.note.durationBeats * beatSec),
+                0.75,
+                ns.note.technique
+              );
+            }
+          }
+          scheduledUntil = horizon;
+        }
+
+        songBeatRef.current = Math.max(clockStartBeat, clock.beatAt(now));
         const currentBeat = songBeatRef.current;
 
-        // Metronome clicks on integer beats (including count-in)
-        const beatInt = Math.floor(currentBeat);
-        if (metronomeRef.current && beatInt > lastMetronomeBeatRef.current) {
-          lastMetronomeBeatRef.current = beatInt;
-          const tsNum = song.timeSignature[0] || 4;
-          const mod = ((beatInt % tsNum) + tsNum) % tsNum;
-          bassSynth.playMetronomeClick(mod === 0);
-        }
+        const missRefBeat =
+          audioStateRef.current.isListening && !autoDemoRef.current
+            ? clock.beatAt(now - audioInputManager.getLatencySec())
+            : currentBeat;
 
-        // 16th-note drum loop once music starts (beat >= 0)
-        if (currentBeat >= 0) {
-          const drumStep = Math.floor(currentBeat * 4);
-          if (drumsRef.current && drumStep > lastDrumStepRef.current) {
-            lastDrumStepRef.current = drumStep;
-            drumMachine.triggerStep(drumPatternRef.current, drumStep);
-          }
-        }
-
-        // Backing synth + Auto-Demo + Miss detection
-        const states = noteStatesRef.current;
+        // Auto-Demo + Miss detection
         for (let i = 0; i < states.length; i++) {
           const ns = states[i];
-
-          // Guide synth playback at exact note onset
-          if (guideSynthRef.current && i > lastSynthIdxRef.current && currentBeat >= ns.note.startBeat) {
-            lastSynthIdxRef.current = i;
-            bassSynth.playNote(
-              ns.note.midi,
-              Math.max(0.14, ns.note.durationBeats * secPerBeat),
-              0.75,
-              ns.note.technique
-            );
-          }
 
           // Auto-demo mode hits every note cleanly
           if (autoDemoRef.current && ns.status === 'pending' && currentBeat >= ns.note.startBeat) {
@@ -335,7 +357,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
           }
 
           // Mark missed if passed beyond GOOD_WINDOW_SEC
-          const elapsedPastNoteSec = (currentBeat - ns.note.startBeat) * secPerBeat;
+          // Com microfone, espera a latência antes de dar a nota como perdida
+          const elapsedPastNoteSec = (missRefBeat - ns.note.startBeat) * secPerBeat;
           if (ns.status === 'pending' && elapsedPastNoteSec > GOOD_WINDOW_SEC) {
             registerMiss(ns);
           }
@@ -349,9 +372,11 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
           liveAudio.pitch &&
           nowMs - lastAudioHitTimeRef.current > 120
         ) {
+          // O som que o microfone ouve agora foi tocado "latência" segundos atrás
+          const micBeat = clock.beatAt(now - audioInputManager.getLatencySec());
           for (const ns of states) {
             if (ns.status !== 'pending') continue;
-            const deltaSec = (ns.note.startBeat - currentBeat) * secPerBeat;
+            const deltaSec = (ns.note.startBeat - micBeat) * secPerBeat;
             if (Math.abs(deltaSec) <= GOOD_WINDOW_SEC) {
               if (
                 isPitchMatch(liveAudio.pitch, ns.note.midi, {
@@ -370,19 +395,13 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
         }
 
         // Check song completion
-        const lastNote = states[states.length - 1];
-        const endBeat = lastNote
-          ? lastNote.note.startBeat + Math.max(2, lastNote.note.durationBeats + 1)
-          : 4;
-        if (currentBeat >= endBeat) {
+        if (currentBeat >= songEndBeat) {
           setIsPlaying(false);
           setIsFinished(true);
           const total = Math.max(1, hitsRef.current + missesRef.current);
           const acc = Math.round((hitsRef.current / total) * 100);
           onGameFinished?.(song.id, song.title, scoreRef.current, acc);
         }
-      } else {
-        lastFrameRef.current = 0;
       }
 
       // ================= DRAW HIGHWAY =================

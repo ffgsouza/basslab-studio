@@ -31,6 +31,27 @@ export interface AudioToMidiResult {
 
 const TARGET_SAMPLE_RATE = 22050;
 
+export interface BassTranscriptionRange {
+  minFreqHz: number;
+  maxFreqHz: number;
+  minMidi: number;
+  maxMidi: number;
+}
+
+/**
+ * Faixa de transcrição do contrabaixo.
+ * - Com filtro de graves (mix completo): foca na fundamental até ~350 Hz (MIDI 60, C4), coerente
+ *   com o passa-baixas de 280 Hz; acima disso entram guitarra, teclado e voz.
+ * - Sem filtro (áudio já só de baixo, ex.: stem isolado): cobre o braço inteiro até a casa 24 do
+ *   C agudo de 6 cordas (C6 = 1046,5 Hz, MIDI 84). Num 4 cordas, a casa 24 da corda G é G4 = 392 Hz.
+ * O piso de 30 Hz preserva o B0 (30,87 Hz) do 5 e 6 cordas.
+ */
+export function getBassTranscriptionRange(isolateBassFilter: boolean): BassTranscriptionRange {
+  return isolateBassFilter
+    ? { minFreqHz: 30, maxFreqHz: 350, minMidi: 23, maxMidi: 60 }
+    : { minFreqHz: 30, maxFreqHz: 1100, minMidi: 23, maxMidi: 84 };
+}
+
 export function filterAndMonophonizeBassNotes(
   rawNotes: ExtractedBassNote[],
   minMidi = 23,
@@ -338,15 +359,15 @@ async function decodeAndFilterToMono(
   src.buffer = decoded;
 
   if (isolateBassFilter) {
-    // 2-stage High-Pass (~36 Hz) + 2-stage Low-Pass (~280 Hz) to emphasize bass fundamentals
+    // 2-stage High-Pass (~28 Hz, preserva o B0 de 30,87 Hz) + 2-stage Low-Pass (~280 Hz) to emphasize bass fundamentals
     const hp1 = offline.createBiquadFilter();
     hp1.type = 'highpass';
-    hp1.frequency.value = 36;
+    hp1.frequency.value = 28;
     hp1.Q.value = 0.7;
 
     const hp2 = offline.createBiquadFilter();
     hp2.type = 'highpass';
-    hp2.frequency.value = 36;
+    hp2.frequency.value = 28;
     hp2.Q.value = 0.7;
 
     const lp1 = offline.createBiquadFilter();
@@ -392,8 +413,9 @@ export async function convertAudioFileToBassMidi(
   const processedBuffer = await decodeAndFilterToMono(file, isolateBassFilter);
   const baseTitle = file.name.replace(/\.(mp3|wav|m4a|ogg|flac|aac)$/i, '');
 
-  let notes: ExtractedBassNote[] = [];
-  let engineUsed: AudioToMidiEngine = engine;
+  const range = getBassTranscriptionRange(isolateBassFilter);
+  let notes: ExtractedBassNote[];
+  let engineUsed: AudioToMidiEngine;
   let fallbackReason: string | undefined;
 
   if (engine === 'basic-pitch') {
@@ -432,8 +454,8 @@ export async function convertAudioFileToBassMidi(
           frameThresh,
           5,
           true,
-          350, // maxFreq Hz (focus on bass)
-          30 // minFreq Hz
+          range.maxFreqHz,
+          range.minFreqHz
         )
       );
 
@@ -444,7 +466,7 @@ export async function convertAudioFileToBassMidi(
         velocity: ev.amplitude,
       }));
 
-      notes = filterAndMonophonizeBassNotes(rawExtracted);
+      notes = filterAndMonophonizeBassNotes(rawExtracted, range.minMidi, range.maxMidi);
       engineUsed = 'basic-pitch';
     } catch (err) {
       fallbackReason = err instanceof Error ? err.message : 'Falha ao carregar modelo Basic Pitch.';

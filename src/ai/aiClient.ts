@@ -1,4 +1,5 @@
 export type AIProviderId =
+  | 'server'
   | 'gemini'
   | 'openrouter'
   | 'openai'
@@ -7,6 +8,7 @@ export type AIProviderId =
   | 'custom';
 
 export const AI_PROVIDERS: AIProviderId[] = [
+  'server',
   'gemini',
   'openrouter',
   'openai',
@@ -16,6 +18,7 @@ export const AI_PROVIDERS: AIProviderId[] = [
 ];
 
 export const PROVIDER_NAMES: Record<AIProviderId, string> = {
+  server: 'Servidor BassLab (chave protegida no Cloudflare)',
   gemini: 'Google Gemini (AI Studio)',
   openrouter: 'OpenRouter (Claude, GPT, Gemini, Grátis)',
   openai: 'OpenAI (ChatGPT API)',
@@ -24,7 +27,13 @@ export const PROVIDER_NAMES: Record<AIProviderId, string> = {
   custom: 'Proxy Local / Assinatura / Ollama (OpenAI-compatível)',
 };
 
+/** Valor de modelo que pede ao servidor o modelo padrão dele (AI_MODEL). */
+export const SERVER_DEFAULT_MODEL_TOKEN = 'padrao-do-servidor';
+/** Cabeçalho com o código de acesso opcional do servidor (BASSLAB_ACCESS_TOKEN). */
+export const SERVER_ACCESS_TOKEN_HEADER = 'X-BassLab-Token';
+
 export const SUGGESTED_MODELS: Record<AIProviderId, string> = {
+  server: SERVER_DEFAULT_MODEL_TOKEN,
   gemini: 'gemini-2.5-flash',
   openrouter: 'google/gemini-2.5-flash',
   openai: 'gpt-4o-mini',
@@ -34,6 +43,7 @@ export const SUGGESTED_MODELS: Record<AIProviderId, string> = {
 };
 
 export const PROVIDER_KEY_LINKS: Record<AIProviderId, { url: string; label: string } | null> = {
+  server: null,
   gemini: { url: 'https://aistudio.google.com/apikey', label: 'Google AI Studio › Get API key' },
   openrouter: { url: 'https://openrouter.ai/settings/keys', label: 'OpenRouter › Settings › Keys' },
   openai: { url: 'https://platform.openai.com/api-keys', label: 'OpenAI Platform › API Keys' },
@@ -43,6 +53,8 @@ export const PROVIDER_KEY_LINKS: Record<AIProviderId, { url: string; label: stri
 };
 
 export const PROVIDER_HINTS: Record<AIProviderId, string> = {
+  server:
+    'A chave fica guardada no servidor (Cloudflare Pages) e não passa pelo navegador. Só funciona no endereço do Cloudflare, não no GitHub Pages.',
   gemini: 'Funciona direto no tablet e no PC. O Google AI Studio oferece cota gratuita generosa.',
   openrouter:
     'Acesso unificado a centenas de modelos (Claude, GPT-4o, Gemini, DeepSeek e modelos ":free").',
@@ -75,9 +87,21 @@ function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/**
+ * Padrão para quem ainda não configurou: o servidor BassLab (chave guardada no Cloudflare)
+ * quando o app roda na raiz do domínio; no GitHub Pages (/basslab-studio/) não existe a
+ * função /api/ai, então lá continua OpenRouter.
+ */
+function defaultProvider(): AIProviderId {
+  const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+  return base === '/' ? 'server' : 'openrouter';
+}
+
+const DEFAULT_PROVIDER = defaultProvider();
+
 const DEFAULT_CONFIG: AIConfigState = {
-  provider: 'openrouter',
-  model: SUGGESTED_MODELS.openrouter,
+  provider: DEFAULT_PROVIDER,
+  model: SUGGESTED_MODELS[DEFAULT_PROVIDER],
   apiKey: '',
   baseUrl: 'http://localhost:11434/v1',
   dailyLimit: 80,
@@ -129,6 +153,7 @@ export function getMaskedKeySuffix(apiKey: string): string | null {
 
 export function isAIConfigured(cfg: AIConfigState): boolean {
   if (!cfg.model.trim()) return false;
+  if (cfg.provider === 'server') return true;
   if (cfg.provider === 'custom') return Boolean(cfg.baseUrl.trim());
   return Boolean(cfg.apiKey.trim());
 }
@@ -158,8 +183,54 @@ export class AIError extends Error {
 
 type FetchFn = typeof fetch;
 
+/** URL do intermediário /api/ai respeitando o base do Vite. Seguro fora do Vite (Pages Function). */
+function serverProxyUrl(): string {
+  const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
+  return `${base.endsWith('/') ? base : `${base}/`}api/ai`;
+}
+
+function serverHeaders(accessToken: string, withJson: boolean): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (withJson) headers['Content-Type'] = 'application/json';
+  if (accessToken.trim()) headers[SERVER_ACCESS_TOKEN_HEADER] = accessToken.trim();
+  return headers;
+}
+
+async function serverFetch(fetchImpl: FetchFn, init: RequestInit): Promise<Response> {
+  try {
+    return await fetchImpl(serverProxyUrl(), init);
+  } catch {
+    throw new AIError('Não foi possível falar com o servidor BassLab. Verifique a conexão.');
+  }
+}
+
+function serverUnavailable(res: Response): void {
+  // GitHub Pages e o `npm run dev` não têm a função /api/ai: respondem 404/405 ou HTML.
+  const type = res.headers.get('Content-Type') ?? '';
+  if (res.status === 404 || res.status === 405 || (res.ok && !type.includes('application/json'))) {
+    throw new AIError(
+      'IA do servidor indisponível neste endereço. Ela só existe no site publicado no Cloudflare Pages; aqui use outro provedor com sua própria chave.',
+      res.status
+    );
+  }
+}
+
 async function parseErrorResponse(res: Response, provider: AIProviderId): Promise<never> {
-  let detail = '';
+  if (provider === 'server') {
+    let detail = '';
+    try {
+      const json = await res.json();
+      detail = json?.error?.message ?? '';
+    } catch {
+      // corpo não-JSON: mantém vazio
+    }
+    if (res.status === 401) {
+      throw new AIError('Código de acesso do servidor recusado. Confira o campo "Código de acesso".', 401);
+    }
+    throw new AIError(detail || `Servidor BassLab respondeu HTTP ${res.status}.`, res.status);
+  }
+
+  let detail: string;
   try {
     const json = await res.json();
     detail =
@@ -187,6 +258,16 @@ export async function listProviderModels(
   cfg: Pick<AIConfigState, 'provider' | 'apiKey' | 'baseUrl'>,
   fetchImpl: FetchFn = fetch
 ): Promise<string[]> {
+  if (cfg.provider === 'server') {
+    const res = await serverFetch(fetchImpl, { headers: serverHeaders(cfg.apiKey, false) });
+    serverUnavailable(res);
+    if (!res.ok) return parseErrorResponse(res, 'server');
+    const json = await res.json();
+    const list = [SERVER_DEFAULT_MODEL_TOKEN];
+    if (json?.clientModelAllowed && typeof json?.model === 'string') list.push(json.model);
+    return list;
+  }
+
   if (cfg.provider === 'gemini') {
     if (!cfg.apiKey.trim()) {
       throw new AIError('Cole a chave do Google Gemini para listar os modelos disponíveis.');
@@ -263,12 +344,26 @@ export async function callAI(
 ): Promise<string> {
   const model = cfg.model.trim();
   if (!model) throw new AIError('Escolha ou digite um modelo antes de enviar.');
-  if (cfg.provider !== 'custom' && !cfg.apiKey.trim()) {
+  if (cfg.provider !== 'custom' && cfg.provider !== 'server' && !cfg.apiKey.trim()) {
     throw new AIError(`Cole a chave da API do ${PROVIDER_NAMES[cfg.provider]} na configuração.`);
   }
 
   const temperature = options.temperature ?? 0.45;
   const maxTokens = options.maxTokens ?? 1400;
+
+  if (cfg.provider === 'server') {
+    const res = await serverFetch(fetchImpl, {
+      method: 'POST',
+      headers: serverHeaders(cfg.apiKey, true),
+      body: JSON.stringify({ model, system: systemPrompt, messages, temperature, maxTokens }),
+    });
+    serverUnavailable(res);
+    if (!res.ok) return parseErrorResponse(res, 'server');
+    const json = await res.json();
+    const text: string = json?.text ?? '';
+    if (!text) throw new AIError('O servidor BassLab retornou uma resposta vazia.');
+    return text;
+  }
 
   if (cfg.provider === 'gemini') {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;

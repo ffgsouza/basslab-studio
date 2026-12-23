@@ -19,6 +19,14 @@ import {
   DrumPatternId,
   recommendDrumPatternForSong,
 } from '../audio/drumMachine';
+import {
+  BeatClock,
+  gridIndicesInRange,
+  itemsStartingInRange,
+  SCHEDULE_AHEAD_SEC,
+  splitLoopRange,
+  START_DELAY_SEC,
+} from '../audio/transport';
 import { ParsedCifraLine, ParsedCifraResult } from '../music/cifraParser';
 import { buildParsedCifraFromChords } from '../music/midiChordDetector';
 import { midiToNoteName, midiToPtNoteName } from '../music/tuning';
@@ -88,7 +96,8 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
   const lastScrolledLineIdRef = useRef<string | null>(null);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
-  const chords = song.chords ?? [];
+  // Memoizado: um [] novo a cada render reiniciava o transporte em músicas sem acordes
+  const chords = useMemo(() => song.chords ?? [], [song.chords]);
 
   const effectiveParsedCifra = useMemo(() => {
     if (song.source === 'cifra' && parsedCifra && parsedCifra.lines.length > 0) {
@@ -153,113 +162,143 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
     [totalBeats, song.notes, chords]
   );
 
-  // Beat-based playback scheduler
+  // Transporte no relógio do AudioContext com agendamento antecipado
   useEffect(() => {
     if (!isPlaying || (song.notes.length === 0 && chords.length === 0)) return;
 
-    const startBeat = playheadBeatRef.current;
-    let lastNoteTriggered = song.notes.findIndex((n) => n.startBeat > startBeat) - 1;
-    if (lastNoteTriggered === -2) lastNoteTriggered = song.notes.length - 1;
-    if (startBeat === 0) lastNoteTriggered = -1;
+    const ctx = bassSynth.getContext();
+    const tsNum = song.timeSignature[0] || 4;
 
-    let lastChordTriggered = chords.findIndex((c) => c.startBeat > startBeat) - 1;
-    if (lastChordTriggered === -2) lastChordTriggered = chords.length - 1;
-    if (startBeat === 0) lastChordTriggered = -1;
-
-    let lastReStrumChord = -1;
-    let lastMetronomeBeat = Math.floor(startBeat) - 1;
-    let lastDrumStep = Math.floor(startBeat * 4) - 1;
-    let lastFrameMs = performance.now();
+    let clock = new BeatClock(0, 0, song.bpm * speedRef.current);
+    // Batidas absolutas (crescem através das voltas do loop)
+    let scheduledUntil = 0;
+    let uiIteration = 0;
+    let lastNoteTriggered = -1;
+    let lastChordTriggered = -1;
+    let lastWrittenBeat = Number.NaN;
+    let segmentStartBeat = 0;
     let rafId = 0;
 
-    const tick = (nowMs: number) => {
-      const dtSec = Math.min(0.05, Math.max(0, (nowMs - lastFrameMs) / 1000));
-      lastFrameMs = nowMs;
+    const restartAt = (beat: number) => {
+      const now = ctx.currentTime;
+      clock = new BeatClock(beat, now + START_DELAY_SEC, song.bpm * speedRef.current);
+      scheduledUntil = beat;
+      segmentStartBeat = beat;
+      uiIteration = 0;
+      lastNoteTriggered = song.notes.findIndex((n) => n.startBeat >= beat) - 1;
+      if (lastNoteTriggered === -2) lastNoteTriggered = song.notes.length - 1;
+      lastChordTriggered = chords.findIndex((c) => c.startBeat >= beat) - 1;
+      if (lastChordTriggered === -2) lastChordTriggered = chords.length - 1;
+    };
 
-      const curBpm = song.bpm * speedRef.current;
-      playheadBeatRef.current += dtSec * (curBpm / 60);
-      const beat = playheadBeatRef.current;
+    const scheduleAudio = (now: number) => {
+      const horizon = clock.beatAt(now + SCHEDULE_AHEAD_SEC);
+      const cap = loopRef.current ? Infinity : (uiIteration + 1) * totalBeats;
+      const to = Math.min(horizon, cap);
+      if (to <= scheduledUntil) return;
+      const secPerBeat = 60 / clock.bpm;
+
+      for (const seg of splitLoopRange(scheduledUntil, to, totalBeats)) {
+        const base = seg.iteration * totalBeats;
+        const at = (b: number) => clock.timeAt(base + b);
+
+        if (metronomeRef.current) {
+          for (const b of gridIndicesInRange(seg.from, seg.to, 1)) {
+            bassSynth.playMetronomeClick(((b % tsNum) + tsNum) % tsNum === 0, at(b));
+          }
+        }
+        if (drumsRef.current) {
+          for (const step of gridIndicesInRange(seg.from, seg.to, 0.25)) {
+            drumMachine.triggerStep(drumPatternRef.current, step, at(step * 0.25));
+          }
+        }
+        if (harmonyRef.current) {
+          for (const { item: ch } of itemsStartingInRange(chords, seg.from, seg.to)) {
+            const durSec = Math.max(0.35, ch.durationBeats * secPerBeat * 0.92);
+            bassSynth.playChord(ch.rootPc, ch.intervals, durSec, 0.52, at(ch.startBeat));
+          }
+          // Gentle mid-bar re-strum on 4+ beat chords for natural rhythm feel
+          for (const ch of chords) {
+            if (ch.durationBeats < 4) continue;
+            const restrumBeat = ch.startBeat + 2;
+            if (restrumBeat < seg.from || restrumBeat >= seg.to) continue;
+            const remSec = Math.max(0.25, (ch.durationBeats - 2) * secPerBeat * 0.85);
+            bassSynth.playChord(ch.rootPc, ch.intervals, remSec, 0.34, at(restrumBeat));
+          }
+        }
+        if (bassGuideRef.current) {
+          for (const { item: n } of itemsStartingInRange(song.notes, seg.from, seg.to)) {
+            bassSynth.playNoteAtTime(
+              n.midi,
+              at(n.startBeat),
+              Math.max(0.12, n.durationBeats * secPerBeat),
+              0.8,
+              n.technique ?? 'normal'
+            );
+          }
+        }
+      }
+      scheduledUntil = to;
+    };
+
+    restartAt(playheadBeatRef.current);
+    lastWrittenBeat = playheadBeatRef.current;
+
+    const tick = (nowMs: number) => {
+      // Seek feito durante a reprodução
+      if (playheadBeatRef.current !== lastWrittenBeat) {
+        restartAt(playheadBeatRef.current);
+      }
+
+      const now = ctx.currentTime;
+      const targetBpm = song.bpm * speedRef.current;
+      if (targetBpm !== clock.bpm) {
+        clock.setBpm(targetBpm, Math.max(now, clock.timeAt(scheduledUntil)));
+      }
+
+      scheduleAudio(now);
+
+      const absBeat = Math.max(segmentStartBeat, clock.beatAt(now));
+
+      if (!loopRef.current && absBeat >= (uiIteration + 1) * totalBeats) {
+        setIsPlaying(false);
+        playheadBeatRef.current = 0;
+        setCurrentBeat(0);
+        return;
+      }
+
+      const iteration = Math.floor(absBeat / totalBeats);
+      if (iteration > uiIteration) {
+        uiIteration = iteration;
+        lastNoteTriggered = -1;
+        lastChordTriggered = -1;
+        lastScrolledLineIdRef.current = null;
+        setActiveNoteIdx(0);
+        setActiveChordIdx(0);
+      }
+
+      const beat = Math.max(0, absBeat - uiIteration * totalBeats);
+      playheadBeatRef.current = beat;
+      lastWrittenBeat = beat;
       setCurrentBeat(beat);
 
-      // Metronome
-      const intBeat = Math.floor(beat);
-      if (metronomeRef.current && intBeat > lastMetronomeBeat) {
-        lastMetronomeBeat = intBeat;
-        const tsNum = song.timeSignature[0] || 4;
-        bassSynth.playMetronomeClick(((intBeat % tsNum) + tsNum) % tsNum === 0);
-      }
-
-      // 16th-note drum loop
-      const drumStep = Math.floor(beat * 4);
-      if (drumsRef.current && drumStep > lastDrumStep) {
-        lastDrumStep = drumStep;
-        drumMachine.triggerStep(drumPatternRef.current, drumStep);
-      }
-
-      // Chords / Harmony
       for (let c = lastChordTriggered + 1; c < chords.length; c++) {
-        const ch = chords[c];
-        if (ch.startBeat <= beat) {
-          lastChordTriggered = c;
-          setActiveChordIdx(c);
-          if (harmonyRef.current) {
-            const durSec = Math.max(0.35, ch.durationBeats * (60 / curBpm) * 0.92);
-            bassSynth.playChord(ch.rootPc, ch.intervals, durSec, 0.52);
-          }
-        } else {
-          break;
-        }
+        if (chords[c].startBeat > beat) break;
+        lastChordTriggered = c;
+        setActiveChordIdx(c);
       }
 
-      // Gentle mid-bar re-strum on 4+ beat chords for natural rhythm feel
-      if (harmonyRef.current && lastChordTriggered >= 0 && lastChordTriggered !== lastReStrumChord) {
-        const curCh = chords[lastChordTriggered];
-        if (curCh && curCh.durationBeats >= 4 && beat >= curCh.startBeat + 2) {
-          lastReStrumChord = lastChordTriggered;
-          const remSec = Math.max(0.25, (curCh.durationBeats - 2) * (60 / curBpm) * 0.85);
-          bassSynth.playChord(curCh.rootPc, curCh.intervals, remSec, 0.34);
-        }
-      }
-
-      // Bass notes
       for (let i = lastNoteTriggered + 1; i < song.notes.length; i++) {
         const n = song.notes[i];
-        if (n.startBeat <= beat) {
-          lastNoteTriggered = i;
-          setActiveNoteIdx(i);
-          setAutoPluck({
-            stringIndex: n.stringIndex,
-            fret: n.fret,
-            midi: n.midi,
-            tick: nowMs + i * 0.001,
-          });
-          if (bassGuideRef.current) {
-            const durSec = Math.max(0.12, n.durationBeats * (60 / curBpm));
-            bassSynth.playNote(n.midi, durSec, 0.8, n.technique ?? 'normal');
-          }
-        } else {
-          break;
-        }
-      }
-
-      if (beat >= totalBeats) {
-        if (loopRef.current) {
-          playheadBeatRef.current = 0;
-          lastNoteTriggered = -1;
-          lastChordTriggered = -1;
-          lastReStrumChord = -1;
-          lastMetronomeBeat = -1;
-          lastDrumStep = -1;
-          lastScrolledLineIdRef.current = null;
-          setCurrentBeat(0);
-          setActiveNoteIdx(0);
-          setActiveChordIdx(0);
-        } else {
-          setIsPlaying(false);
-          playheadBeatRef.current = 0;
-          setCurrentBeat(0);
-          return;
-        }
+        if (n.startBeat > beat) break;
+        lastNoteTriggered = i;
+        setActiveNoteIdx(i);
+        setAutoPluck({
+          stringIndex: n.stringIndex,
+          fret: n.fret,
+          midi: n.midi,
+          tick: nowMs + i * 0.001,
+        });
       }
 
       rafId = requestAnimationFrame(tick);
