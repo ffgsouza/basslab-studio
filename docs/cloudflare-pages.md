@@ -56,3 +56,13 @@ npx wrangler pages dev dist
 - Os provedores com chave própria continuam disponíveis. Nesses, a chave fica no `localStorage`
   do navegador de quem a digitou e vai direto do navegador ao provedor.
 - Login de usuários (Supabase) fica para depois; quando entrar, o código de acesso dá lugar à sessão do usuário.
+
+## Testar uma prévia no tablet
+
+1. Cada push numa branch com PR gera uma prévia `https://<branch>.<projeto>.pages.dev`; o link
+   aparece no check do Cloudflare no PR.
+2. Abra no tablet, vá em **Afinador > Calibrar** com o mesmo fone/caixa e a mesma entrada de áudio
+   do estudo. Sem calibrar, o app assume 100 ms de latência.
+3. O app é um PWA: depois da primeira visita funciona offline. Para pegar uma versão nova, feche e
+   abra a aba (o service worker atualiza sozinho). `sw.js` e o manifest são servidos sem cache
+   (ver `public/_headers`).
