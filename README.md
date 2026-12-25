@@ -14,6 +14,10 @@ https://ffgsouza.github.io/basslab-studio/
   - **Tablatura ASCII:** leitura de tablaturas 4/5/6 cordas com técnicas (`h`, `p`, `/`, `x`).
   - **Arquivos `.mid`, `.midi`, `.xml`, `.musicxml`, `.mxl`, `.gp`, `.gp3`, `.gp4`, `.gp5`, `.gpx`.**
 - **Minigame "Bass Hero":** pista em perspectiva com suporte simultâneo a áudio real do baixo, teclado (`1–6` ou `A–H`), toque na tela e modo *Demo Auto*.
+- **Minigames com o baixo real (aba Minigame):**
+  - **Invasores do braço:** cada inimigo desce na raia de uma corda com a nota que o destrói.
+  - **Eco:** o app toca uma frase, você repete, e ela ganha uma nota a cada acerto.
+  - **Voo do pitch:** a altura da nota pilota a nave por túneis de notas longas, slides e bends, com nível para fretless.
 - **Academia (20 Lições):** currículo progressivo do Iniciante ao Avançado (incluindo Bossa Nova, Samba, Baião, Walking Bass, Menor Melódica/Alterada e compassos ímpares).
 
 ## Desenvolvimento Local

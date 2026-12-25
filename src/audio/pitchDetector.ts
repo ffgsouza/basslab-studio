@@ -316,6 +316,11 @@ export class AudioInputManager {
     return findPitchMatch(this.pitchFrames, targetMidi, from, to, opts);
   }
 
+  /** Quadros de pitch posteriores a `time`, em ordem. Usado pelos minigames, que leem cada quadro. */
+  public getFramesSince(time: number): PitchFrame[] {
+    return this.pitchFrames.filter((f) => f.time > time);
+  }
+
   public getOnsets(from: number, to: number): OnsetEvent[] {
     return this.onsets.filter((o) => o.time >= from && o.time <= to);
   }
@@ -490,7 +495,13 @@ export class AudioInputManager {
     // Histórico com tempo: o centro da janela representa o som analisado
     const frameTime = this.ctx.currentTime - this.buffer.length / this.ctx.sampleRate / 2;
     const frame: PitchFrame | null = rawPitch
-      ? { time: frameTime, midi: rawPitch.midi, exactMidi: rawPitch.exactMidi, clarity: rawPitch.clarity }
+      ? {
+          time: frameTime,
+          midi: rawPitch.midi,
+          exactMidi: rawPitch.exactMidi,
+          clarity: rawPitch.clarity,
+          rms: rawPitch.rms,
+        }
       : null;
     if (frame) {
       if (isOnset(this.lastFrame, frame)) this.onsets.push({ time: frame.time, midi: frame.midi });
