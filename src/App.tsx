@@ -8,6 +8,7 @@ import { AppNav, AppTab } from './components/AppNav';
 import { LibrarySidebar } from './components/LibrarySidebar';
 import { SimulatorView } from './components/SimulatorView';
 import { SongImporterView } from './components/SongImporterView';
+import { TechniquesView } from './components/TechniquesView';
 import { TopBar } from './components/TopBar';
 import { TunerView } from './components/TunerView';
 import { YouTubeStudioView } from './components/YouTubeStudioView';
@@ -154,7 +155,7 @@ export const App: React.FC = () => {
   const handleSelectLessonFromSidebar = useCallback((lesson: AcademicLesson) => {
     setRawSong(lesson.song);
     setActiveLessonId(lesson.id);
-    setActiveTab((prev) => (prev === 'importer' ? 'simulator' : prev));
+    setActiveTab((prev) => (prev === 'importer' || prev === 'techniques' ? 'simulator' : prev));
   }, []);
 
   const handleSelectPresetFromSidebar = useCallback((song: PlayableSong) => {
@@ -337,6 +338,20 @@ export const App: React.FC = () => {
                 onSelectSong={handleSelectLessonSongFromGame}
                 onBackToSimulator={() => setActiveTab('simulator')}
                 onGameFinished={handleGameFinished}
+                onAskAI={handleAskContextualAI}
+              />
+            )}
+
+            {activeTab === 'techniques' && (
+              <TechniquesView
+                tuning={tuning}
+                orientation={store.preferences.orientation}
+                showNoteNames={store.preferences.showNoteNames}
+                audioState={audioState}
+                octaveTolerant={store.preferences.octaveTolerant}
+                store={store}
+                onChangeStore={setStore}
+                onOpenInSimulator={(song) => handleLoadImportedSong(song, 'simulator')}
                 onAskAI={handleAskContextualAI}
               />
             )}

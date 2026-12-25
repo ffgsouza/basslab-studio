@@ -46,6 +46,11 @@ interface HandFretboardProps extends Omit<React.ComponentProps<typeof Fretboard>
   currentIndex: number;
   isPlaying: boolean;
   secPerBeat: number;
+  /**
+   * Passos da mão do ataque já escritos (exercícios de técnica), no lugar dos planejados.
+   * null = a técnica não tem pose desenhada, então só a mão da escala aparece.
+   */
+  pluckingSteps?: PluckStep[] | null;
 }
 
 function describeFretting(step: FrettingStep, note: HandNote, stringName: string): string {
@@ -72,6 +77,7 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
   currentIndex,
   isPlaying,
   secPerBeat,
+  pluckingSteps,
   ...board
 }) => {
   const { tuning, orientation, externalPluck, onFretClick } = board;
@@ -100,7 +106,8 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
   const sequence: HandNote[] = useMemo(() => (isFree ? touched.map((t) => t.note) : notes), [isFree, touched, notes]);
   const index = isFree ? touched.length - 1 : currentIndex;
   const fretting = useMemo(() => planFrettingHand(sequence), [sequence]);
-  const plucking = useMemo(() => planPluckingHand(sequence), [sequence]);
+  const plucking = useMemo(() => pluckingSteps ?? planPluckingHand(sequence), [pluckingSteps, sequence]);
+  const showPlucking = prefs.plucking && pluckingSteps !== null;
   const tick = isFree ? touched[touched.length - 1]?.tick ?? null : externalPluck?.tick ?? null;
 
   // Enquanto toca, a mão larga a nota um pouco antes para chegar à próxima no tempo
@@ -152,7 +159,7 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
           <Hand className="h-4 w-4" />
           {prefs.fretting ? 'Ocultar mãos' : 'Mostrar mãos'}
         </button>
-        {prefs.fretting && (
+        {prefs.fretting && pluckingSteps !== null && (
           <button
             type="button"
             aria-pressed={prefs.plucking}
@@ -202,7 +209,7 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
                 <div style={{ color: 'var(--accent)' }} className="min-h-4 font-medium">
                   {nextStep?.shift && `A seguir: leve a mão para a casa ${nextStep.position}`}
                 </div>
-                {prefs.plucking && pluck && (
+                {showPlucking && pluck && (
                   <div>
                     <div className="desk-muted">Mão do ataque</div>
                     <div className="text-sm font-semibold">{describePlucking(pluck)}</div>
@@ -213,7 +220,7 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
               <p className="desk-muted">Toque em uma casa do braço para ver a mão e o dedo indicado.</p>
             )}
           </div>
-          {prefs.plucking && (
+          {showPlucking && (
             <PluckingHand
               tuning={tuning}
               orientation={orientation}

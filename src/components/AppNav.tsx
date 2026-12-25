@@ -1,11 +1,12 @@
 import React from 'react';
-import { AudioLines, Gamepad2, GraduationCap, Guitar, ListMusic, LucideIcon, SquarePlay } from 'lucide-react';
+import { AudioLines, Gamepad2, GraduationCap, Guitar, HandMetal, ListMusic, LucideIcon, SquarePlay } from 'lucide-react';
 
-export type AppTab = 'simulator' | 'tuner' | 'importer' | 'youtube' | 'minigame' | 'academy';
+export type AppTab = 'simulator' | 'tuner' | 'importer' | 'youtube' | 'minigame' | 'techniques' | 'academy';
 
 const TABS: { id: AppTab; label: string; icon: LucideIcon }[] = [
   { id: 'simulator', label: 'Simulador', icon: Guitar },
   { id: 'academy', label: 'Academia', icon: GraduationCap },
+  { id: 'techniques', label: 'Técnicas', icon: HandMetal },
   { id: 'minigame', label: 'Minigame', icon: Gamepad2 },
   { id: 'importer', label: 'Músicas', icon: ListMusic },
   { id: 'youtube', label: 'YouTube', icon: SquarePlay },
@@ -25,7 +26,7 @@ export const AppNav: React.FC<AppNavProps> = ({ activeTab, onSelectTab, variant 
     className={
       variant === 'rail'
         ? 'hidden w-[88px] shrink-0 flex-col gap-1 overflow-y-auto px-2 pb-2 md:flex'
-        : 'grid shrink-0 grid-cols-6 border-t desk-border-subtle px-1 pb-[env(safe-area-inset-bottom)] md:hidden'
+        : 'grid shrink-0 grid-cols-7 border-t desk-border-subtle px-1 pb-[env(safe-area-inset-bottom)] md:hidden'
     }
   >
     {TABS.map(({ id, label, icon: Icon }) => (
