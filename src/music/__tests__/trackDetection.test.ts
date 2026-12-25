@@ -149,3 +149,27 @@ describe('Importação alphaTab (Guitar Pro / MusicXML)', () => {
     expect(parsed.tracks[parsed.recommendedTrackIndex].name).toBe('Fretless');
   });
 });
+
+describe('Ligaduras do arquivo (alphaTab)', () => {
+  it('marca a nota de chegada do hammer-on e do pull-off, não a de origem', async () => {
+    const note = (step: string, fret: number, notations: string) =>
+      `<note><pitch><step>${step}</step><octave>2</octave></pitch><duration>1</duration><type>quarter</type>` +
+      `<notations><technical><string>3</string><fret>${fret}</fret>${notations}</technical></notations></note>`;
+    const staffTuning = ['E1', 'A1', 'D2', 'G2']
+      .map((n, i) => `<staff-tuning line="${i + 1}"><tuning-step>${n[0]}</tuning-step><tuning-octave>${n[1]}</tuning-octave></staff-tuning>`)
+      .join('');
+    const xml =
+      '<?xml version="1.0" encoding="UTF-8"?><score-partwise version="3.1"><part-list><score-part id="P1">' +
+      '<part-name>Bass</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes>' +
+      '<divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>F</sign><line>4</line></clef>' +
+      `<staff-details><staff-lines>4</staff-lines>${staffTuning}</staff-details></attributes>` +
+      note('C', 3, '<hammer-on type="start">H</hammer-on>') +
+      note('D', 5, '<hammer-on type="stop"/><pull-off type="start">P</pull-off>') +
+      note('C', 3, '<pull-off type="stop"/>') +
+      note('C', 3, '') +
+      '</measure></part></score-partwise>';
+    const parsed = await parseAlphaTabBuffer(new TextEncoder().encode(xml).buffer as ArrayBuffer, 'ligado.musicxml');
+    const song = parsed.buildSongForTrack(0, BASS_TUNINGS['4-standard']);
+    expect(song.notes.map((n) => n.technique)).toEqual(['normal', 'hammer', 'pull', 'normal']);
+  });
+});

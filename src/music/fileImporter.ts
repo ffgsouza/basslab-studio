@@ -350,8 +350,12 @@ export async function parseAlphaTabBuffer(buffer: ArrayBuffer, fileName: string)
 
           let technique: NoteTechnique = 'normal';
           if (note.isDead) technique = 'ghost';
-          else if (note.isHammerPullOrigin || note.hammerPullDestination) technique = 'hammer';
-          else if (note.slideInType !== 0 || note.slideOutType !== 0) technique = 'slide';
+          else if (beat.slap) technique = 'slap';
+          else if (beat.pop) technique = 'pop';
+          // A ligadura marca a nota de chegada, que é a que soa sem novo ataque
+          else if (note.hammerPullOrigin)
+            technique = note.fret >= note.hammerPullOrigin.fret ? 'hammer' : 'pull';
+          else if (note.slideOrigin || note.slideInType !== 0) technique = 'slide';
 
           let explicitStringIndex: number | undefined;
           let explicitFret: number | undefined;
