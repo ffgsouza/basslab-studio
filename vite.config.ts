@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { chatgptLocalPlugin } from './local/chatgptPlugin';
 
 // GitHub Pages serve em /basslab-studio/. Cloudflare Pages (CF_PAGES=1), dev local e
 // prévias servem na raiz. VITE_BASE força outro valor se precisar.
@@ -12,6 +13,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    chatgptLocalPlugin(),
     // App instalável e utilizável offline (tablet no ensaio sem rede)
     VitePWA({
       registerType: 'autoUpdate',
@@ -35,7 +37,7 @@ export default defineConfig({
         // Inclui alphaTab, worker e Basic Pitch (chunks grandes) e o modelo do conversor
         globPatterns: ['**/*.{js,css,html,png,svg,json,bin,woff2}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/auth\//],
       },
     }),
   ],

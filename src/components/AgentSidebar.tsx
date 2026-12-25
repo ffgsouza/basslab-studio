@@ -257,7 +257,10 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
                 ATIVO
               </span>
               <span className="font-mono">
-                {PROVIDER_NAMES[config.provider].split(' ')[0]} · {config.model}
+                {config.provider === 'chatgpt'
+                  ? 'Usando o plano do ChatGPT'
+                  : PROVIDER_NAMES[config.provider].split(' ')[0]}{' '}
+                · {config.model}
               </span>
             </>
           ) : (

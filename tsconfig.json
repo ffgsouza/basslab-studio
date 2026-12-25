@@ -16,5 +16,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "functions", "worker"]
+  "include": ["src", "functions", "worker", "local"]
 }

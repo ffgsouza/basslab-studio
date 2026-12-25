@@ -54,7 +54,7 @@ describe('AI Client & Bass Teacher Engine', () => {
       )
     );
     const claudeRes = await callAI(
-      { provider: 'anthropic', model: 'claude-sonnet-4-20250514', apiKey: 'sk-ant', baseUrl: '' },
+      { provider: 'anthropic', model: 'claude-sonnet-5-6', apiKey: 'sk-ant', baseUrl: '' },
       'System prompt',
       [{ role: 'user', content: 'Ola' }],
       {},
@@ -62,6 +62,7 @@ describe('AI Client & Bass Teacher Engine', () => {
     );
     expect(claudeRes).toBe('Resposta Claude OK');
     expect(anthropicFetch.mock.calls[0][0]).toBe('https://api.anthropic.com/v1/messages');
+    expect(JSON.parse(anthropicFetch.mock.calls[0][1].body)).not.toHaveProperty('temperature');
 
     const customFetch = vi.fn().mockResolvedValue(
       new Response(

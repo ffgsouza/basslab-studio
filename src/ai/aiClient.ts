@@ -1,5 +1,6 @@
 export type AIProviderId =
   | 'server'
+  | 'chatgpt'
   | 'gemini'
   | 'openrouter'
   | 'openai'
@@ -9,6 +10,7 @@ export type AIProviderId =
 
 export const AI_PROVIDERS: AIProviderId[] = [
   'server',
+  'chatgpt',
   'gemini',
   'openrouter',
   'openai',
@@ -19,13 +21,17 @@ export const AI_PROVIDERS: AIProviderId[] = [
 
 export const PROVIDER_NAMES: Record<AIProviderId, string> = {
   server: 'Servidor BassLab (chave protegida no Cloudflare)',
+  chatgpt: 'ChatGPT / Codex (login da conta, no PC)',
   gemini: 'Google Gemini (AI Studio)',
   openrouter: 'OpenRouter (Claude, GPT, Gemini, Grátis)',
   openai: 'OpenAI (ChatGPT API)',
   anthropic: 'Anthropic (Claude API)',
   minimax: 'MiniMax',
-  custom: 'Proxy Local / Assinatura / Ollama (OpenAI-compatível)',
+  custom: 'Proxy Local / Ollama (OpenAI-compatível)',
 };
+
+/** Provedores que não exigem chave de API digitada no app. */
+export const KEYLESS_PROVIDERS: AIProviderId[] = ['server', 'chatgpt', 'custom'];
 
 /** Valor de modelo que pede ao servidor o modelo padrão dele (AI_MODEL). */
 export const SERVER_DEFAULT_MODEL_TOKEN = 'padrao-do-servidor';
@@ -34,16 +40,18 @@ export const SERVER_ACCESS_TOKEN_HEADER = 'X-BassLab-Token';
 
 export const SUGGESTED_MODELS: Record<AIProviderId, string> = {
   server: SERVER_DEFAULT_MODEL_TOKEN,
+  chatgpt: SERVER_DEFAULT_MODEL_TOKEN,
   gemini: 'gemini-2.5-flash',
   openrouter: 'google/gemini-2.5-flash',
   openai: 'gpt-4o-mini',
-  anthropic: 'claude-sonnet-4-20250514',
+  anthropic: 'claude-sonnet-5-6',
   minimax: 'MiniMax-M2.5',
   custom: 'llama3.2',
 };
 
 export const PROVIDER_KEY_LINKS: Record<AIProviderId, { url: string; label: string } | null> = {
   server: null,
+  chatgpt: null,
   gemini: { url: 'https://aistudio.google.com/apikey', label: 'Google AI Studio › Get API key' },
   openrouter: { url: 'https://openrouter.ai/settings/keys', label: 'OpenRouter › Settings › Keys' },
   openai: { url: 'https://platform.openai.com/api-keys', label: 'OpenAI Platform › API Keys' },
@@ -55,14 +63,18 @@ export const PROVIDER_KEY_LINKS: Record<AIProviderId, { url: string; label: stri
 export const PROVIDER_HINTS: Record<AIProviderId, string> = {
   server:
     'A chave fica guardada no servidor (Cloudflare Pages) e não passa pelo navegador. Só funciona no endereço do Cloudflare, não no GitHub Pages.',
-  gemini: 'Funciona direto no tablet e no PC. O Google AI Studio oferece cota gratuita generosa.',
+  chatgpt:
+    'Usa o seu plano Plus ou Pro do ChatGPT (o mesmo do Codex), sem chave de API. Funciona só no app aberto pelo seu PC.',
+  gemini:
+    'Funciona direto no tablet e no PC, com a cota da chave do AI Studio. O Google não permite usar a assinatura Google AI Pro/Ultra em outros apps.',
   openrouter:
     'Acesso unificado a centenas de modelos (Claude, GPT-4o, Gemini, DeepSeek e modelos ":free").',
   openai: 'Uso direto com sua chave de API da OpenAI (GPT-4o, GPT-4o-mini, o3-mini).',
-  anthropic: 'Uso direto com chave da Anthropic (Claude Sonnet / Haiku / Opus).',
+  anthropic:
+    'A Anthropic não permite login do Claude em outros apps. Quem assina Max, Ultra ou Team tem créditos mensais de API: vincule a organização em claude.ai › Settings › Billing e crie uma chave nela.',
   minimax: 'Modelos MiniMax (ex.: MiniMax-M2.5) via endpoint compatível.',
   custom:
-    'Para usar Ollama/LM Studio no PC ou um bridge local conectado à sua assinatura ChatGPT/Claude.',
+    'Para usar Ollama, LM Studio ou outro servidor compatível com a API da OpenAI no PC.',
 };
 
 export interface AIConfigState {
@@ -153,7 +165,7 @@ export function getMaskedKeySuffix(apiKey: string): string | null {
 
 export function isAIConfigured(cfg: AIConfigState): boolean {
   if (!cfg.model.trim()) return false;
-  if (cfg.provider === 'server') return true;
+  if (cfg.provider === 'server' || cfg.provider === 'chatgpt') return true;
   if (cfg.provider === 'custom') return Boolean(cfg.baseUrl.trim());
   return Boolean(cfg.apiKey.trim());
 }
@@ -215,6 +227,49 @@ function serverUnavailable(res: Response): void {
   }
 }
 
+/** Rotas de local/chatgptPlugin.ts, que só existem no app rodando no PC (npm run local). */
+async function chatgptFetch(fetchImpl: FetchFn, path: string, init?: RequestInit): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetchImpl(`/api/chatgpt/${path}`, init);
+  } catch {
+    throw new AIError('O BassLab local não respondeu. Confira se o npm run local continua aberto.');
+  }
+  // Sites publicados respondem HTML ou 404 sem JSON nesse caminho.
+  if (!(res.headers.get('Content-Type') ?? '').includes('application/json')) {
+    throw new AIError(
+      'O login do ChatGPT só funciona no app aberto pelo seu computador. Na pasta do projeto, rode npm run local.',
+      404
+    );
+  }
+  if (!res.ok) {
+    const json = await res.json().catch(() => null);
+    throw new AIError(json?.error?.message ?? `ChatGPT respondeu HTTP ${res.status}.`, res.status);
+  }
+  return res;
+}
+
+export interface ChatGPTStatus {
+  connected: boolean;
+  email: string | null;
+  canReconnect: boolean;
+}
+
+/** null quando este endereço não oferece o login local. */
+export async function getChatGPTStatus(fetchImpl: FetchFn = fetch): Promise<ChatGPTStatus | null> {
+  try {
+    return await (await chatgptFetch(fetchImpl, 'status')).json();
+  } catch {
+    return null;
+  }
+}
+
+/** Retorna false se a OpenAI não confirmou o encerramento da sessão. */
+export async function logoutChatGPT(fetchImpl: FetchFn = fetch): Promise<boolean> {
+  const res = await chatgptFetch(fetchImpl, 'logout', { method: 'POST' });
+  return Boolean((await res.json()).revoked);
+}
+
 async function parseErrorResponse(res: Response, provider: AIProviderId): Promise<never> {
   if (provider === 'server') {
     let detail = '';
@@ -254,6 +309,17 @@ async function parseErrorResponse(res: Response, provider: AIProviderId): Promis
   throw new AIError(`${PROVIDER_NAMES[provider]} respondeu HTTP ${res.status}: ${detail}`.trim(), res.status);
 }
 
+function anthropicHeaders(apiKey: string): Record<string, string> {
+  return {
+    'x-api-key': apiKey.trim(),
+    'anthropic-version': '2023-06-01',
+    'anthropic-dangerous-direct-browser-access': 'true',
+  };
+}
+
+/** Modelos Claude atuais raciocinam antes de responder, e isso conta em max_tokens. */
+const ANTHROPIC_THINKING_HEADROOM = 4096;
+
 export async function listProviderModels(
   cfg: Pick<AIConfigState, 'provider' | 'apiKey' | 'baseUrl'>,
   fetchImpl: FetchFn = fetch
@@ -266,6 +332,11 @@ export async function listProviderModels(
     const list = [SERVER_DEFAULT_MODEL_TOKEN];
     if (json?.clientModelAllowed && typeof json?.model === 'string') list.push(json.model);
     return list;
+  }
+
+  if (cfg.provider === 'chatgpt') {
+    const json = await (await chatgptFetch(fetchImpl, 'models')).json();
+    return [SERVER_DEFAULT_MODEL_TOKEN, ...(json.models ?? [])];
   }
 
   if (cfg.provider === 'gemini') {
@@ -319,12 +390,15 @@ export async function listProviderModels(
   }
 
   if (cfg.provider === 'anthropic') {
-    return [
-      'claude-sonnet-4-20250514',
-      'claude-3-7-sonnet-latest',
-      'claude-3-5-haiku-latest',
-      'claude-opus-4-20250514',
-    ];
+    if (!cfg.apiKey.trim()) {
+      throw new AIError('Cole a chave da Anthropic para listar os modelos da sua conta.');
+    }
+    const res = await fetchImpl('https://api.anthropic.com/v1/models?limit=100', {
+      headers: anthropicHeaders(cfg.apiKey),
+    });
+    if (!res.ok) return parseErrorResponse(res, 'anthropic');
+    const json = await res.json();
+    return (json.data ?? []).map((m: { id: string }) => m.id);
   }
 
   return ['MiniMax-M2.5', 'MiniMax-M2.7', 'MiniMax-M2.7-highspeed'];
@@ -344,7 +418,7 @@ export async function callAI(
 ): Promise<string> {
   const model = cfg.model.trim();
   if (!model) throw new AIError('Escolha ou digite um modelo antes de enviar.');
-  if (cfg.provider !== 'custom' && cfg.provider !== 'server' && !cfg.apiKey.trim()) {
+  if (!KEYLESS_PROVIDERS.includes(cfg.provider) && !cfg.apiKey.trim()) {
     throw new AIError(`Cole a chave da API do ${PROVIDER_NAMES[cfg.provider]} na configuração.`);
   }
 
@@ -362,6 +436,17 @@ export async function callAI(
     const json = await res.json();
     const text: string = json?.text ?? '';
     if (!text) throw new AIError('O servidor BassLab retornou uma resposta vazia.');
+    return text;
+  }
+
+  if (cfg.provider === 'chatgpt') {
+    const res = await chatgptFetch(fetchImpl, 'respond', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, system: systemPrompt, messages }),
+    });
+    const text: string = (await res.json())?.text ?? '';
+    if (!text) throw new AIError('O ChatGPT retornou uma resposta vazia.');
     return text;
   }
 
@@ -401,14 +486,12 @@ export async function callAI(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-api-key': cfg.apiKey.trim(),
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
+        ...anthropicHeaders(cfg.apiKey),
       },
+      // Sem temperature: os modelos atuais respondem 400 quando ela é enviada.
       body: JSON.stringify({
         model,
-        max_tokens: maxTokens,
-        temperature,
+        max_tokens: maxTokens + ANTHROPIC_THINKING_HEADROOM,
         system: systemPrompt,
         messages: messages.map((m) => ({ role: m.role, content: m.content })),
       }),
