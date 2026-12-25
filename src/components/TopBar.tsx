@@ -18,6 +18,7 @@ import { AppThemeId } from '../curriculum/progressStore';
 import { BASS_TUNINGS } from '../music/tuning';
 import { BassConfigId } from '../music/types';
 import { BrandMark } from './BrandMark';
+import { HelpButton } from './HelpButton';
 
 interface TopBarProps {
   songTitle: string;
@@ -317,21 +318,20 @@ export const TopBar: React.FC<TopBarProps> = ({
               />
             </div>
 
-            <label className="flex items-start gap-2 cursor-pointer desk-card-muted p-2">
+            <div className="flex items-center justify-between gap-2 desk-card-muted p-2">
+              <label className="flex cursor-pointer items-center gap-2 text-[13px] font-medium">
               <input
                 type="checkbox"
                 checked={octaveTolerant}
                 onChange={(e) => onToggleOctaveTolerant(e.target.checked)}
-                className="mt-0.5"
                 style={{ accentColor: 'var(--accent)' }}
               />
-              <div>
-                <p className="text-[13px] font-medium">Aceitar oitava equivalente</p>
-                <p className="text-[12px] desk-muted">
-                  Recomendado para microfone de notebook que capta harmônicos (82 Hz).
-                </p>
-              </div>
-            </label>
+                Aceitar oitava equivalente
+              </label>
+              <HelpButton title="Aceitar oitava equivalente">
+                <p>Recomendado para microfone de notebook, que capta os harmônicos (82 Hz) melhor que a fundamental.</p>
+              </HelpButton>
+            </div>
           </div>
             </section>
 

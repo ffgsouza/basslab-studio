@@ -5,6 +5,7 @@ import { midiToPtNoteName } from '../music/tuning';
 import { encodeWav, outcomeOf, Take, TakeMeta, TakeNote, timingOf } from '../takes/take';
 import { deleteTake, listTakes, loadTake, saveTake } from '../takes/takeStorage';
 import { TakeMix, useTakePlayer } from '../takes/useTakePlayer';
+import { HelpButton } from './HelpButton';
 import { TakeTimeline, TakeTimelineHandle } from './TakeTimeline';
 
 /** Começa pouco antes da primeira nota, pulando a contagem. */
@@ -188,15 +189,26 @@ const TakePanel: React.FC<{
         take.judged > 0 && <p className="mt-3 text-[13px] font-semibold">Todas as notas avaliadas saíram certas e no tempo.</p>
       )}
       {!take.calibrated && take.judged > 0 && (
-        <p className="mt-2 text-[13px] desk-muted">
-          A latência deste aparelho ainda não foi calibrada, então a gravação foi alinhada pela sua média. Dá para ver quais notas saíram do
-          tempo, mas não se você adianta ou atrasa no geral. Para isso, calibre em Afinador e grave de novo.
-        </p>
+        <div className="mt-2 flex items-center gap-1 text-[13px] desk-muted">
+          Latência não calibrada: tempo alinhado pela sua média.
+          <HelpButton title="Latência não calibrada">
+            <p>
+              A latência deste aparelho ainda não foi calibrada, então a gravação foi alinhada pela sua média. Dá para
+              ver quais notas saíram do tempo, mas não se você adianta ou atrasa no geral.
+            </p>
+            <p>
+              Para isso, calibre em <strong>Afinador</strong> e grave de novo.
+            </p>
+          </HelpButton>
+        </div>
       )}
       {skipped > 0 && (
-        <p className="mt-2 text-[13px] desk-muted">
-          {skipped} sem avaliação: ghost notes, notas simultâneas ou curtas demais para o detector.
-        </p>
+        <div className="mt-2 flex items-center gap-1 text-[13px] desk-muted">
+          {skipped} sem avaliação
+          <HelpButton title="Notas sem avaliação">
+            <p>Ghost notes, notas simultâneas e notas curtas demais para o detector ficam fora da conta.</p>
+          </HelpButton>
+        </div>
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">

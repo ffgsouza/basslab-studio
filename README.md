@@ -16,6 +16,10 @@ https://ffgsouza.github.io/basslab-studio/
 - **Minigame "Bass Hero":** pista em perspectiva com suporte simultâneo a áudio real do baixo, teclado (`1–6` ou `A–H`), toque na tela e modo *Demo Auto*.
 - **Gravar e comparar:** o botão *Gravar* do Simulador grava seu baixo com contagem de um compasso, toca junto com a referência e mostra numa linha do tempo o que adiantou, atrasou, saiu errado ou não soou. O áudio fica só no aparelho (dá para guardar ali ou baixar em WAV).
 - **Técnicas:** 13 páginas (pizzicato, palheta, palm mute, slap, pop, ghost notes, hammer-on, pull-off, slide, bend, vibrato, tapping e harmônicos) com exercícios tocáveis, som próprio de cada técnica, avaliação de altura e tempo pelo microfone e medidores de bend e vibrato.
+- **Minigames com o baixo real (aba Minigame):**
+  - **Invasores do braço:** cada inimigo desce na raia de uma corda com a nota que o destrói.
+  - **Eco:** o app toca uma frase, você repete, e ela ganha uma nota a cada acerto.
+  - **Voo do pitch:** a altura da nota pilota a nave por túneis de notas longas, slides e bends, com nível para fretless.
 - **Academia (20 Lições):** currículo progressivo do Iniciante ao Avançado (incluindo Bossa Nova, Samba, Baião, Walking Bass, Menor Melódica/Alterada e compassos ímpares).
 
 ## Desenvolvimento Local

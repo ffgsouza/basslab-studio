@@ -308,6 +308,11 @@ export class AudioInputManager {
     return audio ? { audio, frames } : null;
   }
 
+  /** Quadros de pitch posteriores a `time`, em ordem. Usado pelos minigames, que leem cada quadro. */
+  public getFramesSince(time: number): PitchFrame[] {
+    return this.pitchFrames.filter((f) => f.time > time);
+  }
+
   public getState(): AudioInputState {
     return { ...this.state };
   }
@@ -482,6 +487,7 @@ export class AudioInputManager {
           exactMidi: rawPitch.exactMidi,
           clarity: rawPitch.clarity,
           level: recentLevel(this.buffer, this.ctx.sampleRate, rawPitch.frequency),
+          rms: rawPitch.rms,
         }
       : null;
     if (frame) {

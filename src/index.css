@@ -458,19 +458,175 @@ input[type="range"]::-moz-range-thumb {
   background: var(--text);
 }
 
-/* Vertical panel resizer */
-.desktop-resizer {
-  width: 5px;
-  cursor: col-resize;
-  background: transparent;
-  transition: background-color 150ms ease;
+/* Divisor arrastável entre seções. A pega fica visível, porque no toque não há "passar o mouse" */
+.split-handle {
+  display: flex;
+  position: relative;
+  z-index: 10;
   flex-shrink: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-.desktop-resizer:hover,
-.desktop-resizer.dragging {
+.split-handle[data-axis="x"] {
+  align-items: center;
+  width: 16px;
+  cursor: col-resize;
+}
+
+.split-handle[data-axis="y"] {
+  height: 16px;
+  cursor: row-resize;
+}
+
+.split-grip {
+  display: block;
+  border-radius: 999px;
+  background-color: var(--scroll-thumb);
+  transition: background-color 140ms ease;
+}
+
+/* No meio da seção; se o meio sair da tela, a pega gruda na borda visível */
+.split-handle[data-axis="x"] > .split-grip {
+  position: sticky;
+  top: 48px;
+  bottom: 96px;
+  width: 5px;
+  height: 48px;
+  margin: auto;
+}
+
+.split-handle[data-axis="y"] > .split-grip {
+  height: 5px;
+  width: 48px;
+  margin: 5.5px auto;
+}
+
+.split-handle:hover > .split-grip,
+.split-handle:focus-visible > .split-grip,
+.split-handle[data-dragging] > .split-grip {
   background-color: var(--accent);
-  opacity: 0.45;
+}
+
+/* No dedo, a área de toque passa da largura desenhada */
+@media (pointer: coarse) {
+  .split-handle::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .split-handle[data-axis="x"]::after {
+    inset-inline: -8px;
+  }
+  .split-handle[data-axis="y"]::after {
+    inset-block: -8px;
+  }
+}
+
+body[data-resizing] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body[data-resizing="x"] * {
+  cursor: col-resize !important;
+}
+
+body[data-resizing="y"] * {
+  cursor: row-resize !important;
+}
+
+/* O vídeo do YouTube engoliria o arraste */
+body[data-resizing] iframe {
+  pointer-events: none;
+}
+
+/* Interrogação de ajuda e popup */
+.help-btn {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: var(--text-dim);
+  vertical-align: middle;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.help-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.help-btn:hover {
+  background-color: var(--surface-hover);
+  color: var(--text);
+}
+
+.help-dialog {
+  margin: auto;
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(640px, calc(100dvh - 48px));
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background-color: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-dock);
+  cursor: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.help-dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0.6);
+}
+
+.help-body {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: left;
+  color: var(--text-muted);
+}
+
+.help-body > * + * {
+  margin-top: 0.75rem;
+}
+
+.help-body h3 {
+  margin-top: 1.25rem;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.help-body h3:first-child {
+  margin-top: 0;
+}
+
+.help-body h3 + * {
+  margin-top: 0.25rem;
+}
+
+.help-body strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.help-body ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+
+.help-body li + li {
+  margin-top: 0.375rem;
 }
 
 /* Subtle string pluck animation */

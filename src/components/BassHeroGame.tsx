@@ -30,8 +30,11 @@ import { midiToNoteName, midiToShortName } from '../music/tuning';
 import { BassTuning, PlayableSong, SongNote } from '../music/types';
 import { DrumLoopControl } from './DrumLoopControl';
 import { ContextualAIButton } from './ContextualAIButton';
+import { HelpButton } from './HelpButton';
 import { IsolatedInputToggle } from './IsolatedInputToggle';
+import { SplitPane } from './layout/SplitPane';
 import { SpeedControl } from './SpeedControl';
+import { CANVAS_FONT, getStageColors, STAGE_BACKGROUND } from './stage';
 
 interface BassHeroGameProps {
   song: PlayableSong;
@@ -55,27 +58,6 @@ interface FloatingJudgment {
   text: string;
   color: string;
   createdAt: number;
-}
-
-const STAGE_BACKGROUND = '#0a0b0e';
-const CANVAS_FONT = '"Figtree Variable", system-ui, sans-serif';
-
-let stageColorsCache: { theme: string | undefined; accent: string; neckTop: string; neckBottom: string } | null = null;
-
-/** Cores do tema ativo para o canvas; relê o CSS só quando o tema muda. */
-function getStageColors() {
-  const theme = document.documentElement.dataset.theme;
-  if (!stageColorsCache || stageColorsCache.theme !== theme) {
-    const css = getComputedStyle(document.documentElement);
-    const read = (name: string) => css.getPropertyValue(name).trim();
-    stageColorsCache = {
-      theme,
-      accent: read('--accent'),
-      neckTop: read('--neck-top'),
-      neckBottom: read('--neck-bottom'),
-    };
-  }
-  return stageColorsCache;
 }
 
 const LOOKAHEAD_SEC = 2.2;
@@ -642,7 +624,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
     <div className="space-y-3">
       {/* Top Game Controls Bar */}
       <div className="desk-card p-3.5 space-y-3">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="flex flex-col @5xl:flex-row @5xl:items-center justify-between gap-3">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
             <div className="min-w-0">
               <span
@@ -651,7 +633,30 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
               >
                 Bass Hero Minigame
               </span>
-              <h2 className="text-base sm:text-lg font-semibold">{song.title}</h2>
+              <div className="flex items-center gap-1">
+                <h2 className="text-base sm:text-lg font-semibold">{song.title}</h2>
+                <HelpButton title="Como jogar" onOpen={() => setIsPlaying(false)}>
+                  <h3>Com o contrabaixo</h3>
+                  <p>
+                    Toque em <strong>Ligar mic</strong> no topo. Quando a bolinha cruzar a linha de acerto, toque a
+                    casa indicada no seu baixo.
+                  </p>
+                  <h3>Sem o baixo por perto</h3>
+                  <p>
+                    Use as teclas <strong>{keyLabels.join(' ')}</strong> (ou <strong>A S D F</strong>), ou os botões
+                    abaixo da pista.
+                  </p>
+                  <h3>Velocidade</h3>
+                  <p>
+                    Reduza para 50% ou 75% e use <strong>Demo Auto</strong> para estudar o groove antes de voltar a
+                    100%.
+                  </p>
+                  <h3>Atalho</h3>
+                  <p>
+                    <strong>Espaço</strong> pausa ou inicia.
+                  </p>
+                </HelpButton>
+              </div>
             </div>
 
             <select
@@ -775,197 +780,164 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
       </div>
 
       {/* Main Game Arena */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-        {/* Highway Canvas (Kept as high-contrast dark hardware surface) */}
-        <div className="lg:col-span-9 relative self-start overflow-hidden rounded-2xl bg-[#0a0b0e]">
-          {/* Top HUD Overlay */}
-          <div className="pointer-events-none absolute top-3 left-3 right-3 z-20 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="rounded-lg bg-[#0a0b0e]/80 px-3 py-1.5">
-                <span className="block text-[12px] text-stone-400">Pontuação</span>
-                <span className="num text-2xl font-bold text-white">{score}</span>
+      <SplitPane
+        id="bass-hero"
+        label="Divisor entre a pista e as próximas notas"
+        defaultRatio={0.78}
+        minFirst={380}
+        minSecond={190}
+        first={
+          <div className="relative overflow-hidden rounded-2xl bg-[#0a0b0e]">
+            {/* Top HUD Overlay */}
+            <div className="pointer-events-none absolute top-3 left-3 right-3 z-20 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="rounded-lg bg-[#0a0b0e]/80 px-3 py-1.5">
+                  <span className="block text-[12px] text-stone-400">Pontuação</span>
+                  <span className="num text-2xl font-bold text-white">{score}</span>
+                </div>
+                <div className="rounded-lg bg-[#0a0b0e]/80 px-3 py-1.5">
+                  <span className="block text-[12px] text-stone-400">Combo</span>
+                  <span className="num text-2xl font-bold text-white">
+                    {combo}x <span className="hidden text-xs text-stone-400 sm:inline">({multiplier}x pts)</span>
+                  </span>
+                </div>
+                <div className="rounded-lg bg-[#0a0b0e]/80 px-3 py-1.5">
+                  <span className="block text-[12px] text-stone-400">Precisão</span>
+                  <span className="num text-2xl font-bold text-white">{accuracy}%</span>
+                </div>
               </div>
-              <div className="rounded-lg bg-[#0a0b0e]/80 px-3 py-1.5">
-                <span className="block text-[12px] text-stone-400">Combo</span>
-                <span className="num text-2xl font-bold text-white">
-                  {combo}x <span className="hidden text-xs text-stone-400 sm:inline">({multiplier}x pts)</span>
+
+              {/* Live Mic Pitch Badge */}
+              <div className="rounded-lg bg-[#0a0b0e]/80 hidden px-3 py-1.5 text-right sm:block">
+                <span className="flex items-center justify-end gap-1 text-[12px] text-stone-400">
+                  <Mic className="h-3 w-3 text-emerald-400" />
+                  {audioState.isListening ? 'Baixo Real Ativo' : 'Teclado / Touch'}
+                </span>
+                <span className="num text-sm font-bold text-stone-100">
+                  {audioState.pitch
+                    ? `${audioState.pitch.noteName} (${audioState.pitch.frequency.toFixed(0)}Hz)`
+                    : '---'}
                 </span>
               </div>
-              <div className="rounded-lg bg-[#0a0b0e]/80 px-3 py-1.5">
-                <span className="block text-[12px] text-stone-400">Precisão</span>
-                <span className="num text-2xl font-bold text-white">{accuracy}%</span>
-              </div>
             </div>
 
-            {/* Live Mic Pitch Badge */}
-            <div className="rounded-lg bg-[#0a0b0e]/80 hidden px-3 py-1.5 text-right sm:block">
-              <span className="flex items-center justify-end gap-1 text-[12px] text-stone-400">
-                <Mic className="h-3 w-3 text-emerald-400" />
-                {audioState.isListening ? 'Baixo Real Ativo' : 'Teclado / Touch'}
-              </span>
-              <span className="num text-sm font-bold text-stone-100">
-                {audioState.pitch
-                  ? `${audioState.pitch.noteName} (${audioState.pitch.frequency.toFixed(0)}Hz)`
-                  : '---'}
-              </span>
-            </div>
-          </div>
-
-          {/* Judgment Popup */}
-          {judgment && performance.now() - judgment.createdAt < 750 && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-44 z-20 flex justify-center">
-              <span
-                className="rounded-full bg-stone-950/85 px-4 py-1 num text-base font-bold"
-                style={{ color: judgment.color }}
-              >
-                {judgment.text}
-              </span>
-            </div>
-          )}
-
-          <canvas
-            ref={canvasRef}
-            className="block h-[clamp(320px,calc(100dvh-400px),600px)] w-full"
-          />
-
-          {/* Interactive Touch / Click String Pads below highway */}
-          <div
-            className="grid gap-2 p-2"
-            style={{ gridTemplateColumns: `repeat(${tuning.stringCount}, minmax(0, 1fr))` }}
-          >
-            {tuning.strings.map((str, idx) => (
-              <button
-                key={str.index}
-                type="button"
-                onPointerDown={() => triggerLaneInput(idx)}
-                className="flex items-center justify-center gap-2 rounded-lg bg-white/8 py-3.5 num text-sm font-bold text-stone-100 active:scale-95 transition-transform cursor-pointer hover:bg-white/14"
-                style={{ borderBottom: `4px solid ${str.color}` }}
-              >
-                <span style={{ color: str.color }}>{str.name}</span>
-                <span className="hidden text-[12px] font-medium text-stone-400 sm:inline">
-                  Tecla {keyLabels[idx]}
+            {/* Judgment Popup */}
+            {judgment && performance.now() - judgment.createdAt < 750 && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-44 z-20 flex justify-center">
+                <span
+                  className="rounded-full bg-stone-950/85 px-4 py-1 num text-base font-bold"
+                  style={{ color: judgment.color }}
+                >
+                  {judgment.text}
                 </span>
-              </button>
-            ))}
-          </div>
+              </div>
+            )}
 
-          {/* End-of-Song Summary Modal */}
-          {isFinished && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 p-4">
-              <div className="desk-card w-full max-w-md p-6 text-center ">
-                <Award className="mx-auto h-11 w-11 mb-2" style={{ color: 'var(--accent)' }} />
-                <h3 className="text-lg font-bold">Música Concluída!</h3>
-                <p className="text-xs desk-muted mt-1">{song.title}</p>
+            <canvas
+              ref={canvasRef}
+              className="block h-[clamp(320px,calc(100dvh-400px),600px)] w-full"
+            />
 
-                <div className="my-4 flex justify-center gap-2">
-                  {[1, 2, 3].map((s) => (
-                    <Star
-                      key={s}
-                      className={`h-7 w-7 ${
-                        s <= stars ? 'fill-[var(--accent)] text-[var(--accent)]' : 'desk-dim'
-                      }`}
-                    />
-                  ))}
-                </div>
+            {/* Interactive Touch / Click String Pads below highway */}
+            <div
+              className="grid gap-2 p-2"
+              style={{ gridTemplateColumns: `repeat(${tuning.stringCount}, minmax(0, 1fr))` }}
+            >
+              {tuning.strings.map((str, idx) => (
+                <button
+                  key={str.index}
+                  type="button"
+                  onPointerDown={() => triggerLaneInput(idx)}
+                  className="flex items-center justify-center gap-2 rounded-lg bg-white/8 py-3.5 num text-sm font-bold text-stone-100 active:scale-95 transition-transform cursor-pointer hover:bg-white/14"
+                  style={{ borderBottom: `4px solid ${str.color}` }}
+                >
+                  <span style={{ color: str.color }}>{str.name}</span>
+                  <span className="hidden text-[12px] font-medium text-stone-400 sm:inline">
+                    Tecla {keyLabels[idx]}
+                  </span>
+                </button>
+              ))}
+            </div>
 
-                <div className="desk-card-muted grid grid-cols-3 gap-2 p-3 text-xs num mb-4">
-                  <div>
-                    <span className="block desk-dim">Pontos</span>
-                    <span className="text-base font-bold" style={{ color: 'var(--accent)' }}>
-                      {score}
-                    </span>
+            {/* End-of-Song Summary Modal */}
+            {isFinished && (
+              <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 p-4">
+                <div className="desk-card w-full max-w-md p-6 text-center ">
+                  <Award className="mx-auto h-11 w-11 mb-2" style={{ color: 'var(--accent)' }} />
+                  <h3 className="text-lg font-bold">Música Concluída!</h3>
+                  <p className="text-xs desk-muted mt-1">{song.title}</p>
+
+                  <div className="my-4 flex justify-center gap-2">
+                    {[1, 2, 3].map((s) => (
+                      <Star
+                        key={s}
+                        className={`h-7 w-7 ${
+                          s <= stars ? 'fill-[var(--accent)] text-[var(--accent)]' : 'desk-dim'
+                        }`}
+                      />
+                    ))}
                   </div>
-                  <div>
-                    <span className="block desk-dim">Precisão</span>
-                    <span className="text-base font-bold" style={{ color: 'var(--success)' }}>
-                      {accuracy}%
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block desk-dim">Max Combo</span>
-                    <span className="text-base font-bold">{maxCombo}x</span>
-                  </div>
-                </div>
 
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => resetGame(true)}
-                    className="desk-btn-primary flex-1 py-2 text-xs font-semibold"
-                  >
-                    Tocar Novamente
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onBackToSimulator}
-                    className="desk-btn flex-1 py-2 text-xs font-medium"
-                  >
-                    Voltar ao Simulador
-                  </button>
+                  <div className="desk-card-muted grid grid-cols-3 gap-2 p-3 text-xs num mb-4">
+                    <div>
+                      <span className="block desk-dim">Pontos</span>
+                      <span className="text-base font-bold" style={{ color: 'var(--accent)' }}>
+                        {score}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block desk-dim">Precisão</span>
+                      <span className="text-base font-bold" style={{ color: 'var(--success)' }}>
+                        {accuracy}%
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block desk-dim">Max Combo</span>
+                      <span className="text-base font-bold">{maxCombo}x</span>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => resetGame(true)}
+                      className="desk-btn-primary flex-1 py-2 text-xs font-semibold"
+                    >
+                      Tocar Novamente
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onBackToSimulator}
+                      className="desk-btn flex-1 py-2 text-xs font-medium"
+                    >
+                      Voltar ao Simulador
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-        </div>
-
-        {/* Right Side Guide Panel */}
-        <div className="lg:col-span-3 desk-card p-3.5 flex flex-col justify-between gap-3">
-          <div className="space-y-3">
-            <div>
-              <h3
-                className="text-xs font-semibold"
-                style={{ color: 'var(--accent)' }}
-              >
-                Como Jogar
-              </h3>
-              <ul className="mt-2 space-y-2 text-xs desk-muted leading-relaxed">
-                <li>
-                  <strong style={{ color: 'var(--text)' }}>1. Contrabaixo Real:</strong> Clique em{' '}
-                  <em>Ligar mic</em> no topo. Quando a bolinha cruzar a linha de acerto, toque a casa
-                  indicada no seu baixo.
-                </li>
-                <li>
-                  <strong style={{ color: 'var(--text)' }}>2. Sem o baixo por perto?</strong> Use as teclas{' '}
-                  <code className="desk-card-muted px-1 font-mono" style={{ color: 'var(--accent)' }}>
-                    {keyLabels.join(' ')}
-                  </code>{' '}
-                  (ou <code className="desk-card-muted px-1 font-mono">A S D F</code>) ou toque nos
-                  botões abaixo da pista.
-                </li>
-                <li>
-                  <strong style={{ color: 'var(--text)' }}>3. Controle de Velocidade:</strong> Reduza para 50% ou
-                  75% e use <em>Demo Auto</em> para estudar o groove antes de acelerar para 100%.
-                </li>
-              </ul>
-            </div>
-
-            <div className="desk-card-muted p-2.5">
-              <span className="text-[12px] font-semibold desk-muted block mb-1.5">
-                Próximas Notas
-              </span>
-              <div className="space-y-1 max-h-48 overflow-y-auto">
-                {song.notes.slice(0, 10).map((n, i) => (
-                  <div
-                    key={n.id}
-                    className="flex items-center justify-between text-xs num border-b desk-border-subtle pb-1"
-                  >
-                    <span className="desk-dim">#{i + 1}</span>
-                    <span className="font-semibold">{midiToNoteName(n.midi)}</span>
-                    <span style={{ color: 'var(--accent)' }}>
-                      {tuning.strings[n.stringIndex]?.shortName} : Casa {n.fret}
-                    </span>
-                  </div>
-                ))}
-              </div>
+            )}
+          </div>
+        }
+        second={
+          <div className="desk-card h-full p-3.5">
+            <h3 className="mb-2 text-[13px] font-semibold">Próximas Notas</h3>
+            <div className="space-y-1.5">
+              {song.notes.slice(0, 10).map((n, i) => (
+                <div
+                  key={n.id}
+                  className="flex items-center justify-between gap-2 border-b desk-border-subtle pb-1.5 text-[13px] num"
+                >
+                  <span className="desk-dim">#{i + 1}</span>
+                  <span className="font-semibold">{midiToNoteName(n.midi)}</span>
+                  <span className="whitespace-nowrap" style={{ color: 'var(--accent)' }}>
+                    {tuning.strings[n.stringIndex]?.shortName} : Casa {n.fret}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
-
-          <div className="desk-card-muted p-2.5 text-[12px] desk-muted">
-            Atalho: pressione <kbd className="desk-card px-1.5 py-0.5 num">Espaço</kbd> para
-            pausar ou iniciar.
-          </div>
-        </div>
-      </div>
+        }
+      />
     </div>
   );
 };

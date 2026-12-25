@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AIConfigState, isAIConfigured, loadAIConfig } from './ai/aiClient';
 import { AudioInputState, audioInputManager } from './audio/pitchDetector';
 import { AcademyView } from './components/AcademyView';
 import { AgentSidebar } from './components/AgentSidebar';
 import { BassHeroGame } from './components/BassHeroGame';
 import { AppNav, AppTab } from './components/AppNav';
+import { MinigameHub } from './components/games/MinigameHub';
+import { WorkspaceLayout } from './components/layout/WorkspaceLayout';
 import { LibrarySidebar } from './components/LibrarySidebar';
 import { SimulatorView } from './components/SimulatorView';
 import { SongImporterView } from './components/SongImporterView';
@@ -38,8 +40,6 @@ export const App: React.FC = () => {
   const [agentOpen, setAgentOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1600 : false
   );
-  const [agentWidth, setAgentWidth] = useState<number>(390);
-  const [isDraggingAgent, setIsDraggingAgent] = useState<boolean>(false);
   const [openConfigSignal, setOpenConfigSignal] = useState<number>(0);
   const [pendingAIPrompt, setPendingAIPrompt] = useState<{ id: number; text: string } | null>(null);
 
@@ -63,9 +63,6 @@ export const App: React.FC = () => {
     lastFeedback?: string;
   }>({ hits: 0, mistakes: 0, accuracy: 100 });
 
-  const dragStartXRef = useRef(0);
-  const dragStartWidthRef = useRef(390);
-
   const latencyMsPref = store.preferences.latencyMs;
   useEffect(() => {
     audioInputManager.setLatencyCompensation(latencyMsPref === null ? null : latencyMsPref / 1000);
@@ -77,30 +74,6 @@ export const App: React.FC = () => {
       unsub();
     };
   }, []);
-
-  // Resizable right Agent sidebar drag logic
-  useEffect(() => {
-    if (!isDraggingAgent) return;
-    document.body.classList.add('resizing-panels');
-
-    const onPointerMove = (e: PointerEvent) => {
-      const deltaX = dragStartXRef.current - e.clientX;
-      const next = Math.max(310, Math.min(620, dragStartWidthRef.current + deltaX));
-      setAgentWidth(next);
-    };
-
-    const onPointerUp = () => {
-      setIsDraggingAgent(false);
-    };
-
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    return () => {
-      document.body.classList.remove('resizing-panels');
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-    };
-  }, [isDraggingAgent]);
 
   const tuning = BASS_TUNINGS[store.preferences.tuningId] ?? BASS_TUNINGS['4-standard'];
 
@@ -201,6 +174,14 @@ export const App: React.FC = () => {
     [activeLessonId]
   );
 
+  /** Minigames sem música: guardam recorde, mas não contam como prática da lição aberta. */
+  const handleMinigameFinished = useCallback(
+    (scoreKey: string, title: string, score: number, accuracy: number) => {
+      setStore((prev) => recordSongGameScore(prev, scoreKey, title, score, accuracy));
+    },
+    []
+  );
+
   const handleOpenAIConfig = useCallback(() => {
     setAgentOpen(true);
     setOpenConfigSignal((n) => n + 1);
@@ -262,24 +243,39 @@ export const App: React.FC = () => {
         onChangeTheme={(theme) => setStore((prev) => updatePreferences(prev, { theme }))}
       />
 
-      {/* Trilho de navegação + Biblioteca + área de estudo + Professor IA redimensionável */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <AppNav variant="rail" activeTab={activeTab} onSelectTab={setActiveTab} />
-
-        <LibrarySidebar
-          isOpen={leftOpen}
-          onClose={() => setLeftOpen(false)}
-          tuning={tuning}
-          store={store}
-          activeLessonId={activeLessonId}
-          activeSongTitle={adaptedSong.title}
-          onSelectLesson={handleSelectLessonFromSidebar}
-          onSelectPresetSong={handleSelectPresetFromSidebar}
-        />
-
+      {/* Trilho de navegação + Biblioteca + área de estudo + Professor IA, com divisores ajustáveis */}
+      <WorkspaceLayout
+        nav={<AppNav variant="rail" activeTab={activeTab} onSelectTab={setActiveTab} />}
+        libraryOpen={leftOpen}
+        library={
+          <LibrarySidebar
+            isOpen={leftOpen}
+            onClose={() => setLeftOpen(false)}
+            tuning={tuning}
+            store={store}
+            activeLessonId={activeLessonId}
+            activeSongTitle={adaptedSong.title}
+            onSelectLesson={handleSelectLessonFromSidebar}
+            onSelectPresetSong={handleSelectPresetFromSidebar}
+          />
+        }
+        agentOpen={agentOpen}
+        agent={
+          <AgentSidebar
+            isOpen={agentOpen}
+            onClose={() => setAgentOpen(false)}
+            openConfigSignal={openConfigSignal}
+            tuning={tuning}
+            telemetry={teacherTelemetry}
+            onLoadExercise={handleLoadImportedSong}
+            onConfigChanged={setAiConfig}
+            pendingPrompt={pendingAIPrompt}
+          />
+        }
+      >
         {/* Independently Scrollable Center Workspace */}
         <main className="min-w-0 flex-1 overflow-y-auto px-3 pb-3 pt-1 sm:px-4">
-          <div className="mx-auto max-w-[1320px]">
+          <div className="@container mx-auto max-w-[1320px]">
             {activeTab === 'simulator' && (
               <SimulatorView
                 song={adaptedSong}
@@ -333,17 +329,29 @@ export const App: React.FC = () => {
             )}
 
             {activeTab === 'minigame' && (
-              <BassHeroGame
-                song={adaptedSong}
+              <MinigameHub
+                songId={rawSong.id}
                 tuning={tuning}
+                orientation={store.preferences.orientation}
+                showNoteNames={store.preferences.showNoteNames}
                 audioState={audioState}
                 octaveTolerant={store.preferences.octaveTolerant}
-                isolatedInput={store.preferences.isolatedInput}
-                onChangeIsolatedInput={(isolatedInput) => setStore((prev) => updatePreferences(prev, { isolatedInput }))}
-                onSelectSong={handleSelectLessonSongFromGame}
-                onBackToSimulator={() => setActiveTab('simulator')}
-                onGameFinished={handleGameFinished}
-                onAskAI={handleAskContextualAI}
+                scores={store.songScores}
+                onFinished={handleMinigameFinished}
+                hero={
+                  <BassHeroGame
+                    song={adaptedSong}
+                    tuning={tuning}
+                    audioState={audioState}
+                    octaveTolerant={store.preferences.octaveTolerant}
+                    isolatedInput={store.preferences.isolatedInput}
+                    onChangeIsolatedInput={(isolatedInput) => setStore((prev) => updatePreferences(prev, { isolatedInput }))}
+                    onSelectSong={handleSelectLessonSongFromGame}
+                    onBackToSimulator={() => setActiveTab('simulator')}
+                    onGameFinished={handleGameFinished}
+                    onAskAI={handleAskContextualAI}
+                  />
+                }
               />
             )}
 
@@ -374,33 +382,7 @@ export const App: React.FC = () => {
           </div>
         </main>
 
-        {/* Resizable Vertical Divider for Right AI Sidebar */}
-        {agentOpen && (
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            title="Arraste para redimensionar o painel do Professor IA"
-            onPointerDown={(e) => {
-              dragStartXRef.current = e.clientX;
-              dragStartWidthRef.current = agentWidth;
-              setIsDraggingAgent(true);
-            }}
-            className={`hidden lg:block desktop-resizer ${isDraggingAgent ? 'dragging' : ''}`}
-          />
-        )}
-
-        <AgentSidebar
-          isOpen={agentOpen}
-          width={agentWidth}
-          onClose={() => setAgentOpen(false)}
-          openConfigSignal={openConfigSignal}
-          tuning={tuning}
-          telemetry={teacherTelemetry}
-          onLoadExercise={handleLoadImportedSong}
-          onConfigChanged={setAiConfig}
-          pendingPrompt={pendingAIPrompt}
-        />
-      </div>
+      </WorkspaceLayout>
 
       <AppNav variant="bar" activeTab={activeTab} onSelectTab={setActiveTab} />
     </div>

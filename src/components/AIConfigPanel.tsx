@@ -22,6 +22,7 @@ import {
   SUGGESTED_MODELS,
   testAIConnection,
 } from '../ai/aiClient';
+import { HelpButton } from './HelpButton';
 
 interface AIConfigPanelProps {
   config: AIConfigState;
@@ -140,16 +141,21 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
   };
 
   return (
-    <div className="desk-card p-4 space-y-3 shadow-sm">
+    <div className="@container desk-card p-4 space-y-3 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b desk-border pb-2.5">
         <div>
           <h3 className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
             <Sparkles className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
             Provedor e Modelo de IA
+            <HelpButton title="Provedor e modelo de IA">
+              <p>
+                Escolha entre Servidor BassLab (chave protegida), OpenRouter, Gemini, OpenAI, Claude, MiniMax ou
+                Proxy Local/Ollama. Chaves próprias ficam salvas apenas neste navegador.
+              </p>
+              <h3>{PROVIDER_NAMES[provider]}</h3>
+              <p>{PROVIDER_HINTS[provider]}</p>
+            </HelpButton>
           </h3>
-          <p className="text-[11px] desk-muted mt-0.5">
-            Servidor BassLab (chave protegida), OpenRouter, Gemini, OpenAI, Claude, MiniMax ou Proxy Local/Ollama. Chaves próprias ficam salvas apenas neste navegador.
-          </p>
         </div>
 
         {onClose && (
@@ -164,8 +170,8 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
       </div>
 
       {/* Row 1: Provider & Model + Fetch Models */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-        <div className="md:col-span-5">
+      <div className="grid grid-cols-1 @xl:grid-cols-12 gap-3">
+        <div className="@xl:col-span-5">
           <label htmlFor="ai-provider" className="block text-[11px] font-medium desk-muted mb-1">
             Provedor
           </label>
@@ -187,10 +193,9 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
               </option>
             ))}
           </select>
-          <p className="mt-1 text-[11px] desk-muted leading-snug">{PROVIDER_HINTS[provider]}</p>
         </div>
 
-        <div className="md:col-span-7">
+        <div className="@xl:col-span-7">
           <label htmlFor="ai-model" className="block text-[11px] font-medium desk-muted mb-1">
             Modelo
           </label>
@@ -277,8 +282,8 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
       )}
 
       {/* Row 2: API Key & Daily Limit */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-        <div className="md:col-span-8">
+      <div className="grid grid-cols-1 @xl:grid-cols-12 gap-3">
+        <div className="@xl:col-span-8">
           <label htmlFor="ai-key" className="block text-[11px] font-medium desk-muted mb-1">
             {provider === 'server'
               ? 'Código de acesso do servidor (se você definiu um)'
@@ -326,7 +331,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
           )}
         </div>
 
-        <div className="md:col-span-4">
+        <div className="@xl:col-span-4">
           <label htmlFor="ai-limit" className="block text-[11px] font-medium desk-muted mb-1">
             Limite de usos por dia
           </label>

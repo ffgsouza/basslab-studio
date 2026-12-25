@@ -5,7 +5,6 @@ import {
   FileAudio,
   FileCode2,
   Loader2,
-  Music,
   Sparkles,
   Upload,
 } from 'lucide-react';
@@ -34,6 +33,8 @@ import {
 } from '../music/types';
 import { CifraLivePlayer } from './CifraLivePlayer';
 import { ContextualAIButton } from './ContextualAIButton';
+import { HelpButton } from './HelpButton';
+import { SplitPane } from './layout/SplitPane';
 
 type ImportMode = 'cifra' | 'tab' | 'file' | 'audio';
 
@@ -194,14 +195,18 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
     <div className="space-y-3">
       {/* Sub-navigation */}
       <div className="desk-card flex flex-wrap items-center justify-between gap-3 p-3.5">
-        <div>
-          <h2 className="text-base font-semibold">
-            Importador de Músicas, Cifras &amp; Tablaturas
-          </h2>
-          <p className="text-xs desk-muted">
-            Cole uma cifra (estilo Cifra Club), uma tablatura ASCII ou importe MIDI / MusicXML / Guitar Pro
-            para estudar no braço e jogar no Bass Hero.
-          </p>
+        <div className="flex items-center gap-1">
+          <h2 className="text-base font-semibold">Músicas, Cifras &amp; Tablaturas</h2>
+          <HelpButton title="Importar músicas">
+            <p>
+              Cole uma cifra (estilo Cifra Club) ou uma tablatura ASCII, ou importe MIDI, MusicXML ou Guitar Pro, para
+              estudar no braço e jogar no Bass Hero.
+            </p>
+            <p>
+              As posições geradas seguem a configuração atual, <strong>{tuning.name}</strong>. Você pode trocar entre
+              4, 5 e 6 cordas a qualquer momento.
+            </p>
+          </HelpButton>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -263,10 +268,15 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        {/* Left Editor Panel (hidden in Modo Palco) */}
-        {!stageMode && (
-          <div className="lg:col-span-5 desk-card p-3.5 space-y-3">
+      <SplitPane
+        id="importer"
+        label="Divisor entre o editor e o player"
+        defaultRatio={0.42}
+        minFirst={300}
+        minSecond={340}
+        // O editor sai de cena no Modo Palco
+        first={stageMode ? null : (
+          <div className="desk-card p-3.5 space-y-3">
           {importMode === 'cifra' && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -359,10 +369,19 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[12px] desk-muted mb-1">
-                  Cole a Cifra abaixo (suporta acordes com barra ex: D/F#, 7M, m7(b5), [Refrão] e letra)
-                </label>
+                <div className="mb-1 flex items-center gap-1">
+                  <label htmlFor="cifra-text" className="text-[12px] desk-muted">Cifra</label>
+                  <HelpButton title="O que a cifra aceita">
+                    <ul>
+                      <li>Acordes com baixo invertido: D/F#</li>
+                      <li>Extensões: 7M, m7(b5)</li>
+                      <li>Seções entre colchetes: [Refrão]</li>
+                      <li>Letra junto com os acordes</li>
+                    </ul>
+                  </HelpButton>
+                </div>
                 <textarea
+                  id="cifra-text"
                   rows={10}
                   value={cifraText}
                   onChange={(e) => setCifraText(e.target.value)}
@@ -433,10 +452,20 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[12px] desk-muted mb-1">
-                  Cole sua Tablatura ASCII (4, 5 ou 6 cordas, aceita h, p, /, x)
-                </label>
+                <div className="mb-1 flex items-center gap-1">
+                  <label htmlFor="tab-text" className="text-[12px] desk-muted">Tablatura ASCII</label>
+                  <HelpButton title="O que a tablatura aceita">
+                    <p>Tablaturas de 4, 5 ou 6 cordas, com estes símbolos:</p>
+                    <ul>
+                      <li><strong>h</strong>: hammer-on</li>
+                      <li><strong>p</strong>: pull-off</li>
+                      <li><strong>/</strong>: slide</li>
+                      <li><strong>x</strong>: ghost note</li>
+                    </ul>
+                  </HelpButton>
+                </div>
                 <textarea
+                  id="tab-text"
                   rows={10}
                   value={tabText}
                   onChange={(e) => setTabText(e.target.value)}
@@ -449,8 +478,18 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
           {importMode === 'file' && (
             <div className="space-y-3">
               <div className="desk-card-muted flex flex-wrap items-center justify-between gap-2 p-2.5">
-                <span className="text-[12px] desk-muted">
-                  Arraste um <code className="font-mono">.mid</code> do BitMidi/Wikimedia ou teste o isolamento automático agora:
+                <span className="flex items-center gap-1 text-[13px] font-medium">
+                  Importar arquivo
+                  <HelpButton title="Importar arquivo">
+                    <p>
+                      Formatos aceitos: .mid, .midi, .xml, .musicxml, .mxl, .gp, .gp3, .gp4, .gp5 e .gpx. Há arquivos
+                      .mid no BitMidi e no Wikimedia.
+                    </p>
+                    <p>
+                      A faixa de contrabaixo é detectada automaticamente. Para ver isso funcionando sem ter um arquivo,
+                      use o MIDI de teste com a banda completa.
+                    </p>
+                  </HelpButton>
                 </span>
                 <button
                   type="button"
@@ -459,7 +498,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                   style={{ color: 'var(--accent)' }}
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  Testar com MIDI Multi-faixa (Banda Completa)
+                  Testar com banda completa
                 </button>
               </div>
 
@@ -477,9 +516,6 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                   {isParsingFile
                     ? 'Analisando partitura...'
                     : 'Clique ou arraste um arquivo MIDI, MusicXML ou Guitar Pro'}
-                </span>
-                <span className="mt-1 text-xs desk-muted">
-                  Formatos aceitos: .mid, .midi, .xml, .musicxml, .mxl, .gp, .gp3, .gp4, .gp5, .gpx
                 </span>
                 <input
                   type="file"
@@ -525,7 +561,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
 
                   <div>
                     <label className="block text-[12px] desk-muted mb-1">
-                      Selecione a faixa de Contrabaixo (detecção automática aplicada)
+                      Faixa de contrabaixo
                     </label>
                     <select
                       value={selectedTrackIdx}
@@ -547,10 +583,19 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
 
           {importMode === 'audio' && (
             <div className="space-y-3">
-              <div className="desk-card-muted p-2.5 text-[12px] desk-muted leading-relaxed">
-                Converte um arquivo <strong>.mp3, .wav, .m4a, .ogg ou .flac</strong> diretamente no
-                navegador (sem enviar seu áudio para servidor). Funciona melhor com baixo isolado; para
-                música completa, mantenha o filtro de graves ativado.
+              <div className="flex items-center gap-1 text-[13px] font-medium">
+                Converter áudio em MIDI
+                <HelpButton title="Converter áudio em MIDI">
+                  <p>
+                    Converte arquivos .mp3, .wav, .m4a, .ogg, .flac ou .aac no próprio navegador, sem enviar seu áudio
+                    para um servidor. O resultado é um .MID pronto para o Simulador.
+                  </p>
+                  <h3>Isolar frequências graves</h3>
+                  <p>
+                    Funciona melhor com o baixo isolado. Em MP3 de banda completa, mantenha o filtro de graves ligado:
+                    ele reduz guitarras e vocais.
+                  </p>
+                </HelpButton>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -580,20 +625,14 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                 </div>
               </div>
 
-              <label className="desk-card-muted flex items-start gap-2 p-2.5 text-xs cursor-pointer">
+              <label className="desk-card-muted flex items-center gap-2 p-2.5 text-xs font-medium cursor-pointer">
                 <input
                   type="checkbox"
                   checked={isolateBassFilter}
                   onChange={(e) => setIsolateBassFilter(e.target.checked)}
-                  className="mt-0.5"
                   style={{ accentColor: 'var(--accent)' }}
                 />
-                <div>
-                  <span className="font-medium block">Isolar frequências graves (36–280 Hz)</span>
-                  <span className="text-[12px] desk-muted">
-                    Recomendado para MP3 de banda completa (reduz guitarras e vocais).
-                  </span>
-                </div>
+                Isolar frequências graves (36 a 280 Hz)
               </label>
 
               <div>
@@ -635,9 +674,6 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                   {audioBusy
                     ? audioProgress.stage || 'Convertendo...'
                     : 'Clique ou arraste um MP3 / WAV / M4A para converter em MIDI'}
-                </span>
-                <span className="mt-1 text-[12px] desk-muted">
-                  Aceita .mp3, .wav, .m4a, .ogg, .flac, .aac — gera .MID pronto para o Simulador
                 </span>
                 <input
                   type="file"
@@ -715,10 +751,8 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
           )}
           </div>
         )}
-
-        {/* Right Live Player & Auto-Scroll Panel */}
-        <div className={stageMode ? 'lg:col-span-12' : 'lg:col-span-7'}>
-          {activeSong ? (
+        second={
+          activeSong ? (
             <CifraLivePlayer
               song={activeSong}
               tuning={tuning}
@@ -729,23 +763,12 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
               onOpenMinigame={() => onLoadSong(activeSong, 'minigame')}
             />
           ) : (
-            <div className="desk-card p-8 text-center text-xs desk-muted">
-              Preencha uma cifra válida (ex.: G, Em7, D/F#), cole uma tablatura ASCII ou carregue um arquivo
-              MIDI / MusicXML / Guitar Pro à esquerda para escutar e acompanhar ao vivo.
+            <div className="desk-card p-8 text-center text-[13px] desk-muted">
+              A música importada aparece aqui para ouvir e acompanhar.
             </div>
-          )}
-        </div>
-      </div>
-
-      {/* Quick tip */}
-      <div className="desk-card-muted flex items-center gap-2 px-3.5 py-2 text-xs desk-muted">
-        <Music className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
-        <span>
-          Todas as posições geradas respeitam a configuração atual de{' '}
-          <strong>{tuning.name}</strong> e podem ser alternadas entre 4, 5 e 6
-          cordas a qualquer momento.
-        </span>
-      </div>
+          )
+        }
+      />
     </div>
   );
 };
