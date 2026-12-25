@@ -114,7 +114,11 @@ export function optimizeBassFingering(
     idx = backptr[i][idx];
   }
 
-  // Assign ergonomic finger numbers (1-4) using rolling hand anchor
+  return assignFingers(chosen);
+}
+
+/** Distribui os dedos (1-4) por posições já definidas, com âncora móvel da mão. */
+export function assignFingers(chosen: Omit<FretPosition, 'finger'>[]): FretPosition[] {
   let anchorFret = Math.max(1, chosen.find((c) => c.fret > 0)?.fret ?? 1);
   return chosen.map((pos) => {
     if (pos.fret === 0) {

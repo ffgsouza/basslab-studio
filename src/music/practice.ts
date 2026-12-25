@@ -9,6 +9,14 @@ export function countBars(song: PlayableSong): number {
 }
 
 /**
+ * Duração de uma volta do loop, em batidas: sempre compassos inteiros, para a cabeça do
+ * compasso não deslocar a cada repetição.
+ */
+export function loopLengthBeats(song: PlayableSong): number {
+  return countBars(song) * (song.timeSignature[0] || 4);
+}
+
+/**
  * Recorta a música nos compassos [fromBar, toBar] (1-based, inclusivos) e desloca para
  * começar na batida 0. Notas que atravessam o fim do trecho são encurtadas.
  * Devolve a música original quando o trecho cobre tudo ou é inválido.
