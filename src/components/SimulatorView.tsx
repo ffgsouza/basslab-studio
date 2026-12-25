@@ -39,7 +39,7 @@ import {
 } from '../audio/transport';
 import { getScaleById, mapScaleToFretboard, SCALES_AND_ARPEGGIOS } from '../music/scales';
 import { midiToNoteName, midiToPtNoteName, PITCH_CLASS_LABELS } from '../music/tuning';
-import { countBars, sliceSongToBars } from '../music/practice';
+import { countBars, loopLengthBeats, sliceSongToBars } from '../music/practice';
 import { BassTuning, PlayableSong } from '../music/types';
 import { DrumLoopControl } from './DrumLoopControl';
 import { ContextualAIButton } from './ContextualAIButton';
@@ -342,8 +342,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   useEffect(() => {
     if (mode === 'free' || !isPlaying || song.notes.length === 0) return;
 
-    const lastNote = song.notes[song.notes.length - 1];
-    const totalBeats = Math.max(4, lastNote.startBeat + lastNote.durationBeats + 0.5);
+    const totalBeats = loopLengthBeats(song);
     const tsNum = song.timeSignature[0] || 4;
 
     const ctx = bassSynth.getContext();

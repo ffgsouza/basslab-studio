@@ -6,6 +6,7 @@ import {
   ChevronRight,
   FileCode2,
   FolderOpen,
+  Guitar,
   Music,
   PanelLeftClose,
   Search,
@@ -22,6 +23,12 @@ import {
   generateBasslineFromChords,
   parseCifraText,
 } from '../music/cifraParser';
+import {
+  buildRepertoireSong,
+  REPERTOIRE_CATEGORIES,
+  REPERTOIRE_KIND_LABEL,
+  searchRepertoire,
+} from '../music/repertoire';
 import { parseAsciiTab, TAB_SAMPLES, TabSample } from '../music/tabParser';
 import { BassTuning, PlayableSong } from '../music/types';
 
@@ -58,7 +65,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     Iniciante: true,
     'Ritmos & Repertório': true,
-    presets: true,
+    repertoire: true,
   });
 
   const filteredLessons = useMemo(() => {
@@ -106,6 +113,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   const filteredCifras = CIFRA_SAMPLES.filter(
     (s) => !q || s.title.toLowerCase().includes(q) || s.artist.toLowerCase().includes(q)
   );
+  const repertoire = searchRepertoire(query);
   const filteredTabs = TAB_SAMPLES.filter(
     (s) => !q || s.title.toLowerCase().includes(q)
   );
@@ -139,7 +147,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar lição ou cifra..."
+            placeholder="Buscar música, artista ou lição..."
             className="desk-input w-full pl-8 pr-2 py-1 text-xs"
           />
         </div>
@@ -213,7 +221,88 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
           );
         })}
 
-        {/* Presets: Cifras & Riffs */}
+        {/* Repertório: riffs e músicas por estilo */}
+        {repertoire.length > 0 && (
+          <div>
+            <button
+              type="button"
+              onClick={() => toggleGroup('repertoire')}
+              className="desk-hover flex w-full items-center justify-between rounded px-1.5 py-1 text-left font-semibold"
+            >
+              <span className="flex items-center gap-1.5">
+                {openGroups.repertoire || q ? (
+                  <ChevronDown className="h-3.5 w-3.5 desk-dim" />
+                ) : (
+                  <ChevronRight className="h-3.5 w-3.5 desk-dim" />
+                )}
+                <Guitar className="h-3.5 w-3.5" style={{ color: 'var(--primary-action)' }} />
+                <span>Repertório & Riffs</span>
+              </span>
+              <span className="font-mono text-[10px] desk-muted">{repertoire.length}</span>
+            </button>
+
+            {(openGroups.repertoire || q) &&
+              REPERTOIRE_CATEGORIES.map((category) => {
+                const items = repertoire.filter((i) => i.category === category);
+                if (items.length === 0) return null;
+                const key = `repertoire:${category}`;
+                const expanded = q ? true : !!openGroups[key];
+                return (
+                  <div key={category} className="mt-0.5 pl-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(key)}
+                      aria-expanded={expanded}
+                      className="desk-hover flex w-full items-center justify-between rounded px-1.5 py-1 text-left"
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {expanded ? (
+                          <ChevronDown className="h-3 w-3 desk-dim shrink-0" />
+                        ) : (
+                          <ChevronRight className="h-3 w-3 desk-dim shrink-0" />
+                        )}
+                        <span className="truncate">{category}</span>
+                      </span>
+                      <span className="font-mono text-[10px] desk-muted shrink-0">{items.length}</span>
+                    </button>
+
+                    {expanded && (
+                      <div className="mt-0.5 space-y-0.5 pl-3">
+                        {items.map((item) => {
+                          const selected = !activeLessonId && activeSongTitle === item.title;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => onSelectPresetSong(buildRepertoireSong(item))}
+                              className="flex w-full flex-col rounded px-2 py-1 text-left transition-colors"
+                              style={
+                                selected
+                                  ? {
+                                      backgroundColor: 'var(--accent-soft)',
+                                      color: 'var(--accent)',
+                                      fontWeight: 600,
+                                    }
+                                  : undefined
+                              }
+                            >
+                              <span className="w-full truncate">{item.title}</span>
+                              <span className="w-full truncate text-[10px] desk-dim">{item.artist}</span>
+                              <span className="w-full truncate text-[10px] desk-dim">
+                                {REPERTOIRE_KIND_LABEL[item.kind]} · {item.bpm} BPM
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        )}
+
+        {/* Presets de estudo: cifras e tablaturas */}
         <div>
             <button
               type="button"
@@ -227,7 +316,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
                 <ChevronRight className="h-3.5 w-3.5 desk-dim" />
               )}
               <Music className="h-3.5 w-3.5" style={{ color: 'var(--primary-action)' }} />
-              <span>Repertório & Riffs</span>
+              <span>Estudos: Cifras & Tabs</span>
             </span>
             <span className="font-mono text-[10px] desk-muted">
               {filteredCifras.length + filteredTabs.length}
