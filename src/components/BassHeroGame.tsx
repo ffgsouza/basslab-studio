@@ -32,6 +32,7 @@ import { DrumLoopControl } from './DrumLoopControl';
 import { ContextualAIButton } from './ContextualAIButton';
 import { IsolatedInputToggle } from './IsolatedInputToggle';
 import { SpeedControl } from './SpeedControl';
+import { CANVAS_FONT, getStageColors, STAGE_BACKGROUND } from './stage';
 
 interface BassHeroGameProps {
   song: PlayableSong;
@@ -55,27 +56,6 @@ interface FloatingJudgment {
   text: string;
   color: string;
   createdAt: number;
-}
-
-const STAGE_BACKGROUND = '#0a0b0e';
-const CANVAS_FONT = '"Figtree Variable", system-ui, sans-serif';
-
-let stageColorsCache: { theme: string | undefined; accent: string; neckTop: string; neckBottom: string } | null = null;
-
-/** Cores do tema ativo para o canvas; relê o CSS só quando o tema muda. */
-function getStageColors() {
-  const theme = document.documentElement.dataset.theme;
-  if (!stageColorsCache || stageColorsCache.theme !== theme) {
-    const css = getComputedStyle(document.documentElement);
-    const read = (name: string) => css.getPropertyValue(name).trim();
-    stageColorsCache = {
-      theme,
-      accent: read('--accent'),
-      neckTop: read('--neck-top'),
-      neckBottom: read('--neck-bottom'),
-    };
-  }
-  return stageColorsCache;
 }
 
 const LOOKAHEAD_SEC = 2.2;

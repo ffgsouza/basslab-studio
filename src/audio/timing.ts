@@ -15,6 +15,8 @@ export interface PitchFrame {
   clarity: number;
   /** Nível do som mais recente da janela. Serve para perceber a mesma nota tocada de novo. */
   level?: number;
+  /** Nível RMS do quadro inteiro. Usado pelos minigames para perceber o reataque. */
+  rms?: number;
 }
 
 /** Latência padrão antes de calibrar (saída + entrada + detecção). */
