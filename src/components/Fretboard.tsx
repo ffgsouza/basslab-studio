@@ -39,14 +39,14 @@ function getFretFlexWeight(fret: number): number {
 }
 
 function getScaleBadgeClass(intervalLabel: string, isRoot: boolean): string {
-  if (isRoot) return 'bg-amber-500 text-stone-950 ring-2 ring-amber-300/60 font-bold';
+  if (isRoot) return 'bg-[var(--accent)] text-[var(--accent-text)] font-bold';
   if (intervalLabel === '3' || intervalLabel === 'b3')
-    return 'bg-sky-500/85 text-stone-950 font-semibold';
+    return 'bg-sky-400 text-stone-950 font-semibold';
   if (intervalLabel === '5' || intervalLabel === 'b5')
-    return 'bg-emerald-500/85 text-stone-950 font-semibold';
+    return 'bg-emerald-400 text-stone-950 font-semibold';
   if (intervalLabel === '7' || intervalLabel === 'b7' || intervalLabel === 'bb7')
-    return 'bg-violet-500/85 text-white font-semibold';
-  return 'bg-stone-600/85 text-stone-100';
+    return 'bg-violet-400 text-stone-950 font-semibold';
+  return 'bg-stone-500 text-white font-semibold';
 }
 
 export const Fretboard: React.FC<FretboardProps> = ({
@@ -103,37 +103,37 @@ export const Fretboard: React.FC<FretboardProps> = ({
   };
 
   return (
-    <div className="w-full rounded-2xl border border-stone-800 bg-stone-950/90 p-3 sm:p-4 shadow-xl">
+    <div className="desk-card w-full p-3 sm:p-4">
       {/* Legend Strip */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="font-semibold text-stone-300">{tuning.name}</span>
+          <span className="font-semibold">{tuning.name}</span>
           {lastPlucked && (
-            <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-amber-300">
+            <span className="desk-chip num px-2.5 py-0.5">
               Tocada: {midiToNoteName(lastPlucked.midi)} (Corda {tuning.strings[lastPlucked.stringIndex]?.shortName} • Casa {lastPlucked.fret})
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-400">
+        <div className="flex flex-wrap items-center gap-3 text-[12px] desk-muted">
           {targetPosition && (
             <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-amber-400/40" />
+              <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)]" />
               Alvo (Dedo {targetPosition.finger ?? '•'})
             </span>
           )}
           {scaleNotes.length > 0 && (
             <>
               <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> R
+                <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent)]" /> Tônica
               </span>
               <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full bg-sky-500" /> 3ª
+                <span className="h-2.5 w-2.5 rounded-full bg-sky-400" /> 3ª
               </span>
               <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> 5ª
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" /> 5ª
               </span>
               <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full bg-violet-500" /> 7ª
+                <span className="h-2.5 w-2.5 rounded-full bg-violet-400" /> 7ª
               </span>
             </>
           )}
@@ -149,12 +149,12 @@ export const Fretboard: React.FC<FretboardProps> = ({
               <div
                 key={`hdr-${fret}`}
                 style={{ flexGrow: getFretFlexWeight(fret), flexBasis: 0 }}
-                className={`text-center font-mono text-[11px] ${
+                className={`text-center num text-[12px] ${
                   fret === 0
-                    ? 'text-amber-400 font-bold'
+                    ? 'font-semibold'
                     : SINGLE_DOT_FRETS.has(fret) || fret === 12
-                      ? 'text-stone-200 font-semibold'
-                      : 'text-stone-500'
+                      ? 'font-semibold'
+                      : 'desk-dim'
                 }`}
               >
                 {fret === 0 ? 'Solta' : fret}
@@ -164,10 +164,9 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
           {/* Rosewood Neck Body */}
           <div
-            className="relative rounded-xl border border-stone-700/80 shadow-inner overflow-hidden"
+            className="relative overflow-hidden rounded-md"
             style={{
-              background:
-                'linear-gradient(180deg, #2b1a12 0%, #3a2318 45%, #2a1911 100%)',
+              background: 'linear-gradient(180deg, var(--neck-top), var(--neck-bottom))',
             }}
           >
             {/* Pearloid Inlay Dots Layer */}
@@ -176,15 +175,15 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 <div
                   key={`inlay-${fret}`}
                   style={{ flexGrow: getFretFlexWeight(fret), flexBasis: 0 }}
-                  className="relative flex items-center justify-center"
+                  className="relative flex min-w-0 items-center justify-center"
                 >
                   {SINGLE_DOT_FRETS.has(fret) && (
-                    <div className="h-3.5 w-3.5 rounded-full bg-stone-200/20 ring-1 ring-stone-100/20" />
+                    <div className="h-3.5 w-3.5 rounded-full bg-white/20" />
                   )}
                   {fret === 12 && (
                     <div className="flex flex-col justify-between h-[58%]">
-                      <div className="h-3.5 w-3.5 rounded-full bg-stone-200/25 ring-1 ring-stone-100/25" />
-                      <div className="h-3.5 w-3.5 rounded-full bg-stone-200/25 ring-1 ring-stone-100/25" />
+                      <div className="h-3.5 w-3.5 rounded-full bg-white/25" />
+                      <div className="h-3.5 w-3.5 rounded-full bg-white/25" />
                     </div>
                   )}
                 </div>
@@ -200,14 +199,14 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 return (
                   <div
                     key={`str-row-${str.index}-${isVibrating ? vibratingString?.tick : 0}`}
-                    className="relative flex h-11 sm:h-12 items-center"
+                    className={`relative flex items-center ${tuning.stringCount > 4 ? 'h-11' : 'h-12 lg:h-14'}`}
                   >
                     {/* Left String Tuning Peg Label */}
                     <button
                       type="button"
                       onClick={() => handlePluck(str.index, 0)}
                       title={`Tocar corda solta ${str.name}`}
-                      className="z-20 flex h-full w-11 shrink-0 items-center justify-center border-r-2 border-stone-300/70 bg-stone-900/95 font-mono text-xs font-bold hover:bg-stone-800 cursor-pointer"
+                      className="z-20 flex h-full w-11 shrink-0 items-center justify-center bg-black/45 num text-[13px] font-bold hover:bg-black/25 cursor-pointer"
                       style={{ color: str.color }}
                     >
                       {str.name}
@@ -220,9 +219,10 @@ export const Fretboard: React.FC<FretboardProps> = ({
                       }`}
                       style={{
                         height: `${str.gaugePx}px`,
-                        background:
-                          'linear-gradient(90deg, #d6d3d1 0%, #a8a29e 50%, #e7e5e4 100%)',
-                        boxShadow: '0 1px 3px rgba(0,0,0,0.8)',
+                        background: `linear-gradient(180deg, color-mix(in srgb, ${str.color} 55%, white), ${str.color} 45%, color-mix(in srgb, ${str.color} 55%, black))`,
+                        boxShadow: isVibrating
+                          ? `0 0 14px ${str.color}, 0 2px 3px rgba(0,0,0,0.6)`
+                          : '0 2px 3px rgba(0,0,0,0.6)',
                       }}
                     />
 
@@ -246,19 +246,19 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         if (isTarget) {
                           const ringColor =
                             validationStatus === 'correct'
-                              ? 'bg-emerald-500 text-stone-950 ring-4 ring-emerald-400/50 scale-110'
+                              ? 'bg-emerald-400 text-stone-950 ring-4 ring-emerald-400/40 scale-110'
                               : validationStatus === 'wrong'
-                                ? 'bg-amber-400 text-stone-950 ring-4 ring-rose-500/70'
-                                : 'bg-amber-400 text-stone-950 ring-4 ring-amber-400/40 animate-pulse';
+                                ? 'bg-[var(--accent)] text-[var(--accent-text)] ring-4 ring-rose-500'
+                                : 'bg-[var(--accent)] text-[var(--accent-text)] ring-4 ring-white/25';
                           markerEl = (
                             <div
-                              className={`relative z-30 flex h-8 w-8 items-center justify-center rounded-full shadow-lg transition-transform ${ringColor}`}
+                              className={`relative z-30 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform ${ringColor}`}
                             >
-                              <span className="font-mono text-xs font-extrabold">
+                              <span className="num text-[14px] font-extrabold">
                                 {showNoteNames ? midiToShortName(midi) : fret}
                               </span>
                               {targetPosition.finger !== undefined && (
-                                <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-stone-950 text-[10px] font-bold text-amber-300 ring-1 ring-amber-400">
+                                <span className="absolute -right-1.5 -top-1 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-white text-[11px] font-bold text-stone-950">
                                   {targetPosition.finger === 0 ? '0' : targetPosition.finger}
                                 </span>
                               )}
@@ -267,25 +267,25 @@ export const Fretboard: React.FC<FretboardProps> = ({
                         } else if (isDetected) {
                           const detClass =
                             validationStatus === 'wrong'
-                              ? 'bg-rose-500 text-white ring-4 ring-rose-400/50'
-                              : 'bg-emerald-500 text-stone-950 ring-4 ring-emerald-300/50';
+                              ? 'bg-rose-600 text-white ring-4 ring-rose-400/40'
+                              : 'bg-emerald-400 text-stone-950 ring-4 ring-emerald-300/40';
                           markerEl = (
                             <div
-                              className={`relative z-25 flex h-7 w-7 items-center justify-center rounded-full font-mono text-[11px] font-bold shadow-md ${detClass}`}
+                              className={`relative z-25 flex h-7 w-7 shrink-0 items-center justify-center rounded-full num text-[12px] font-bold shadow-md ${detClass}`}
                             >
                               {midiToShortName(midi)}
                             </div>
                           );
                         } else if (isNext) {
                           markerEl = (
-                            <div className="relative z-20 flex h-7 w-7 items-center justify-center rounded-full border-2 border-dashed border-amber-400/70 bg-stone-950/75 font-mono text-[10px] font-bold text-amber-300">
+                            <div className="relative z-20 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-white/80 bg-stone-950/80 num text-[12px] font-bold text-white">
                               {showNoteNames ? midiToShortName(midi) : fret}
                             </div>
                           );
                         } else if (scaleNote) {
                           markerEl = (
                             <div
-                              className={`relative z-20 flex h-6 w-6 items-center justify-center rounded-full text-[10px] shadow ${getScaleBadgeClass(
+                              className={`relative z-20 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] shadow ${getScaleBadgeClass(
                                 scaleNote.intervalLabel,
                                 scaleNote.isRoot
                               )}`}
@@ -302,15 +302,15 @@ export const Fretboard: React.FC<FretboardProps> = ({
                             onClick={() => handlePluck(str.index, fret)}
                             style={{ flexGrow: getFretFlexWeight(fret), flexBasis: 0 }}
                             title={`${midiToNoteName(midi)} — Corda ${str.shortName}, Casa ${fret}`}
-                            className={`group relative flex h-full items-center justify-center cursor-pointer transition-colors hover:bg-white/5 ${
+                            className={`group relative flex h-full min-w-0 items-center justify-center cursor-pointer transition-colors hover:bg-white/5 ${
                               fret === 0
-                                ? 'bg-stone-900/60 border-r-[4px] border-stone-200/80'
-                                : 'border-r-[2px] border-stone-400/45'
+                                ? 'border-r-[5px] border-stone-200/90 bg-black/30'
+                                : 'border-r-[2px] border-white/25'
                             }`}
                           >
                             {markerEl}
                             {!markerEl && (
-                              <span className="z-20 hidden group-hover:flex h-6 w-6 items-center justify-center rounded-full bg-stone-100/20 font-mono text-[10px] font-semibold text-stone-100 backdrop-blur-xs">
+                              <span className="z-20 hidden group-hover:flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-stone-100/20 num text-[12px] font-semibold text-stone-100 backdrop-blur-xs">
                                 {midiToShortName(midi)}
                               </span>
                             )}

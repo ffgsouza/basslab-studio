@@ -14,6 +14,7 @@ const TARGETS = [
   { cents: 100, label: '1 semitom' },
 ];
 const ON_TARGET_CENTS = 10;
+const MIN_BEND_CENTS = 15;
 const HISTORY_SEC = 3;
 const W = 520;
 const H = 130;
@@ -49,7 +50,8 @@ export const TechniqueMeter: React.FC<TechniqueMeterProps> = ({ kind, audioState
       const measure = measureBend(run);
       const base = measure?.baseMidi ?? run[0].exactMidi;
       setTrace(run.map((f) => ({ t: f.time - now + HISTORY_SEC, cents: (f.exactMidi - base) * 100 })));
-      if (kind === 'bend' && measure) setBend(measure);
+      // Antes de a corda sair do lugar, continua na tela o resultado do bend anterior
+      if (kind === 'bend' && measure && measure.peakCents >= MIN_BEND_CENTS) setBend(measure);
       if (kind === 'vibrato') {
         const v = measureVibrato(run, ANALYSIS_WINDOW / bassSynth.getContext().sampleRate);
         if (v) setVibrato(v);
@@ -77,7 +79,7 @@ export const TechniqueMeter: React.FC<TechniqueMeterProps> = ({ kind, audioState
                 type="button"
                 aria-pressed={target === opt.cents}
                 onClick={() => setTarget(opt.cents)}
-                className={`min-h-9 px-3 text-xs font-medium ${target === opt.cents ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'}`}
+                className={`min-h-9 px-3 text-xs font-medium ${target === opt.cents ? 'desk-btn-accent' : 'desk-btn desk-muted'}`}
               >
                 {opt.label}
               </button>

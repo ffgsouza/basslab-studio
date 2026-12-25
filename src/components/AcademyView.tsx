@@ -121,15 +121,15 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
           </div>
 
           <div className="desk-card-muted min-w-[210px] p-2.5">
-            <div className="flex items-center justify-between text-xs mb-1.5">
+            <div className="flex items-center justify-between gap-3 text-xs mb-1.5">
               <span className="desk-muted font-medium">Progresso Acadêmico</span>
-              <span className="font-mono font-semibold" style={{ color: 'var(--accent)' }}>
+              <span className="num font-semibold" style={{ color: 'var(--accent)' }}>
                 {completedCount}/{ACADEMIC_CURRICULUM.length} ({progressPct}%)
               </span>
             </div>
             <div
               className="h-2 w-full overflow-hidden rounded-full"
-              style={{ backgroundColor: 'var(--border-subtle)' }}
+              style={{ backgroundColor: 'var(--border)' }}
             >
               <div
                 className="h-full transition-all"
@@ -141,7 +141,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                 type="button"
                 onClick={handleExport}
                 title="Baixa um arquivo com seu progresso para levar a outro aparelho"
-                className="desk-btn flex items-center gap-1 px-2 py-1 text-[11px]"
+                className="desk-btn flex items-center gap-1 px-2 py-1 text-[12px]"
               >
                 <Download className="h-3 w-3" /> Exportar
               </button>
@@ -150,7 +150,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   title="Mescla um progresso exportado em outro aparelho"
-                  className="desk-btn flex items-center gap-1 px-2 py-1 text-[11px]"
+                  className="desk-btn flex items-center gap-1 px-2 py-1 text-[12px]"
                 >
                   <Upload className="h-3 w-3" /> Importar
                 </button>
@@ -167,7 +167,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
               />
             </div>
             {backupMsg && (
-              <p className="mt-1 text-[11px]" style={{ color: backupMsg.ok ? 'var(--success)' : 'var(--danger)' }}>
+              <p className="mt-1 text-[12px]" style={{ color: backupMsg.ok ? 'var(--success)' : 'var(--danger)' }}>
                 {backupMsg.text}
               </p>
             )}
@@ -229,18 +229,18 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span
-                      className="desk-card-muted flex h-6 w-6 shrink-0 items-center justify-center font-mono text-xs font-bold"
+                      className="desk-card-muted flex h-6 w-6 shrink-0 items-center justify-center num text-xs font-bold"
                       style={{ color: 'var(--accent)' }}
                     >
                       {lesson.number}
                     </span>
-                    <span className="text-[11px] font-semibold uppercase tracking-wide desk-muted">
+                    <span className="text-[12px] font-semibold desk-muted">
                       {lesson.level} • {lesson.category}
                     </span>
                   </div>
                   {prog?.completed && (
                     <span
-                      className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold border"
+                      className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] font-semibold border"
                       style={{
                         backgroundColor: 'var(--success-soft)',
                         borderColor: 'var(--success)',
@@ -265,7 +265,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b desk-border pb-2.5">
               <div>
                 <span
-                  className="text-[11px] font-semibold uppercase tracking-wider"
+                  className="text-[12px] font-semibold"
                   style={{ color: 'var(--accent)' }}
                 >
                   Módulo {selectedLesson.number} • {selectedLesson.level}
@@ -275,7 +275,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="desk-card-muted px-2.5 py-1 text-[11px] desk-muted">
+                <span className="desk-card-muted px-2.5 py-1 text-[12px] desk-muted">
                   Ref: {selectedLesson.referenceMethod}
                 </span>
                 {onAskAI && (
@@ -295,8 +295,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
             <div className="space-y-2.5">
               <div className="desk-card-muted p-3">
                 <div
-                  className="flex items-center gap-1.5 text-xs font-semibold mb-1"
-                  style={{ color: 'var(--accent)' }}
+                  className="flex items-center gap-1.5 text-[13px] font-semibold mb-1"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   Objetivo Pedagógico
@@ -306,8 +305,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
 
               <div className="desk-card-muted p-3">
                 <div
-                  className="flex items-center gap-1.5 text-xs font-semibold mb-1"
-                  style={{ color: 'var(--primary-action)' }}
+                  className="flex items-center gap-1.5 text-[13px] font-semibold mb-1"
                 >
                   <BookOpen className="h-3.5 w-3.5" />
                   Fundamentação Teórica &amp; Análise
@@ -316,7 +314,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                   {selectedLesson.theoryNotes}
                 </p>
                 <div
-                  className="desk-card mt-2 px-3 py-1.5 font-mono text-xs"
+                  className="desk-card mt-2 px-3 py-1.5 num text-xs"
                   style={{ color: 'var(--accent)' }}
                 >
                   {selectedLesson.intervalFormula}
@@ -325,8 +323,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
 
               <div className="desk-card-muted p-3">
                 <span
-                  className="text-xs font-semibold block mb-1.5"
-                  style={{ color: 'var(--success)' }}
+                  className="text-[13px] font-semibold block mb-1.5"
                 >
                   Checklist de Técnica &amp; Execução
                 </span>
@@ -346,14 +343,14 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
 
             {/* Exercise Preview Strip */}
             <div>
-              <span className="text-[11px] font-semibold uppercase tracking-wider desk-muted block mb-1.5">
+              <span className="text-[12px] font-semibold desk-muted block mb-1.5">
                 Notas do Exercício ({selectedLesson.song.notes.length} notas • {selectedLesson.song.bpm} BPM)
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {selectedLesson.song.notes.slice(0, 16).map((n) => (
                   <span
                     key={n.id}
-                    className="desk-card-muted px-2 py-0.5 font-mono text-[11px]"
+                    className="desk-card-muted px-2 py-0.5 num text-[12px]"
                   >
                     {midiToNoteName(n.midi)}{' '}
                     <span style={{ color: 'var(--accent)' }}>
@@ -362,7 +359,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                   </span>
                 ))}
                 {selectedLesson.song.notes.length > 16 && (
-                  <span className="px-2 py-0.5 text-[11px] desk-dim">
+                  <span className="px-2 py-0.5 text-[12px] desk-dim">
                     +{selectedLesson.song.notes.length - 16} notas...
                   </span>
                 )}

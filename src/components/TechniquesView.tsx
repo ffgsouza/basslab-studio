@@ -318,7 +318,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = (props) => {
               aria-pressed={ex.id === exercise.id}
               onClick={() => setExerciseIdx(i)}
               className={`min-h-10 px-3 py-1.5 text-left text-xs font-medium ${
-                ex.id === exercise.id ? 'desk-btn-soft-accent' : 'desk-btn'
+                ex.id === exercise.id ? 'desk-btn-accent' : 'desk-btn'
               }`}
             >
               {i + 1}. {ex.title}
