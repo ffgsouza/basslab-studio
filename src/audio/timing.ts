@@ -13,6 +13,8 @@ export interface PitchFrame {
   midi: number;
   exactMidi: number;
   clarity: number;
+  /** Nível do quadro. Serve para perceber a mesma nota tocada de novo. */
+  rms?: number;
 }
 
 export interface OnsetEvent {

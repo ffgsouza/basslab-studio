@@ -6,6 +6,7 @@ import { AgentSidebar } from './components/AgentSidebar';
 import { BassHeroGame } from './components/BassHeroGame';
 import { AppTab, DesktopRibbon } from './components/DesktopRibbon';
 import { DesktopStatusBar } from './components/DesktopStatusBar';
+import { MinigameHub } from './components/games/MinigameHub';
 import { LibrarySidebar } from './components/LibrarySidebar';
 import { SimulatorView } from './components/SimulatorView';
 import { SongImporterView } from './components/SongImporterView';
@@ -198,6 +199,14 @@ export const App: React.FC = () => {
     [activeLessonId]
   );
 
+  /** Minigames sem música: guardam recorde, mas não contam como prática da lição aberta. */
+  const handleMinigameFinished = useCallback(
+    (scoreKey: string, title: string, score: number, accuracy: number) => {
+      setStore((prev) => recordSongGameScore(prev, scoreKey, title, score, accuracy));
+    },
+    []
+  );
+
   const handleOpenAIConfig = useCallback(() => {
     setAgentOpen(true);
     setOpenConfigSignal((n) => n + 1);
@@ -330,15 +339,27 @@ export const App: React.FC = () => {
             )}
 
             {activeTab === 'minigame' && (
-              <BassHeroGame
-                song={adaptedSong}
+              <MinigameHub
+                songId={rawSong.id}
                 tuning={tuning}
+                orientation={store.preferences.orientation}
+                showNoteNames={store.preferences.showNoteNames}
                 audioState={audioState}
                 octaveTolerant={store.preferences.octaveTolerant}
-                onSelectSong={handleSelectLessonSongFromGame}
-                onBackToSimulator={() => setActiveTab('simulator')}
-                onGameFinished={handleGameFinished}
-                onAskAI={handleAskContextualAI}
+                scores={store.songScores}
+                onFinished={handleMinigameFinished}
+                hero={
+                  <BassHeroGame
+                    song={adaptedSong}
+                    tuning={tuning}
+                    audioState={audioState}
+                    octaveTolerant={store.preferences.octaveTolerant}
+                    onSelectSong={handleSelectLessonSongFromGame}
+                    onBackToSimulator={() => setActiveTab('simulator')}
+                    onGameFinished={handleGameFinished}
+                    onAskAI={handleAskContextualAI}
+                  />
+                }
               />
             )}
 
