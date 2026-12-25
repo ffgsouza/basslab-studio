@@ -32,7 +32,7 @@ import { buildParsedCifraFromChords } from '../music/midiChordDetector';
 import { midiToNoteName, midiToPtNoteName } from '../music/tuning';
 import { BassTuning, PlayableSong } from '../music/types';
 import { DrumLoopControl } from './DrumLoopControl';
-import { Fretboard } from './Fretboard';
+import { HandFretboard } from './hands/HandFretboard';
 import { SpeedControl } from './SpeedControl';
 
 interface CifraLivePlayerProps {
@@ -658,7 +658,11 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
 
       {/* Collapsible Live Synced Fretboard */}
       {showMiniFretboard && (
-        <Fretboard
+        <HandFretboard
+          notes={song.notes}
+          currentIndex={activeNoteIdx}
+          isPlaying={isPlaying}
+          secPerBeat={60 / (song.bpm * speedMultiplier)}
           tuning={tuning}
           orientation="tab"
           showNoteNames

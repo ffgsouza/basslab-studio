@@ -1,4 +1,5 @@
 import { BassTuning, FretboardRegion, FretPosition, PlayableSong } from './types';
+import { planFrettingHand, withPlannedFingers } from './handPlan';
 import { clampMidiToTuning, getAllPositionsForMidi, MAX_FRET } from './tuning';
 
 function regionTargetFret(region: FretboardRegion): number {
@@ -10,16 +11,6 @@ function regionTargetFret(region: FretboardRegion): number {
     case 'high':
       return 11;
   }
-}
-
-function assignFinger(fret: number, anchorFret: number): 0 | 1 | 2 | 3 | 4 {
-  if (fret === 0) return 0;
-  const effectiveAnchor = Math.max(1, anchorFret);
-  const offset = fret - effectiveAnchor;
-  if (offset <= 0) return 1;
-  if (offset === 1) return 2;
-  if (offset === 2) return 3;
-  return 4;
 }
 
 /**
@@ -117,27 +108,23 @@ export function optimizeBassFingering(
   return assignFingers(chosen);
 }
 
-/** Distribui os dedos (1-4) por posições já definidas, com âncora móvel da mão. */
-export function assignFingers(chosen: Omit<FretPosition, 'finger'>[]): FretPosition[] {
-  let anchorFret = Math.max(1, chosen.find((c) => c.fret > 0)?.fret ?? 1);
-  return chosen.map((pos) => {
-    if (pos.fret === 0) {
-      return { ...pos, finger: 0 };
-    }
-    if (pos.fret < anchorFret || pos.fret > anchorFret + 3) {
-      // Shift hand anchor smoothly
-      anchorFret = Math.max(1, pos.fret > anchorFret + 3 ? pos.fret - 2 : pos.fret);
-    }
-    return {
-      ...pos,
-      finger: assignFinger(pos.fret, anchorFret),
-    };
-  });
+/** Distribui os dedos (1-4) por posições já definidas. */
+export function assignFingers(
+  chosen: (Omit<FretPosition, 'finger'> & { startBeat?: number })[]
+): FretPosition[] {
+  const steps = planFrettingHand(chosen);
+  return chosen.map(({ stringIndex, fret, midi }, i) => ({
+    stringIndex,
+    fret,
+    midi,
+    finger: steps[i].finger,
+  }));
 }
 
 /**
  * Remaps an existing PlayableSong to a newly selected BassTuning (e.g., 5-string -> 4-string or 4-string -> 6-string).
- * Preserves note pitches when playable, octave-clamps out-of-range notes, and recalculates ergonomic fingerings.
+ * Mantém a corda e a casa escritas sempre que a mesma corda solta existe na nova afinação; só
+ * reposiciona o que não cabe. Os dedos das lições são mantidos, os demais são recalculados.
  */
 export function remapSongToTuning(
   song: PlayableSong,
@@ -151,29 +138,20 @@ export function remapSongToTuning(
   const midis = song.notes.map((n) => clampMidiToTuning(n.midi, tuning));
   const positions = optimizeBassFingering(midis, tuning, preferredRegion);
 
+  const kept = song.notes.map((note) => {
+    if (note.fret < 0 || note.fret > MAX_FRET) return null;
+    return tuning.strings.find((s) => s.midi + note.fret === note.midi) ?? null;
+  });
+  const notes = song.notes.map((note, idx) => {
+    const string = kept[idx];
+    if (string) return string.index === note.stringIndex ? note : { ...note, stringIndex: string.index };
+    const pos = positions[idx];
+    return { ...note, midi: pos.midi, stringIndex: pos.stringIndex, fret: pos.fret };
+  });
+
   return {
     ...song,
     stringCount: tuning.stringCount,
-    notes: song.notes.map((note, idx) => {
-      const pos = positions[idx];
-      // Preserve explicit tab position if it's still valid and exact pitch in the new tuning
-      const existingStr = tuning.strings[note.stringIndex];
-      if (
-        song.source === 'tab' &&
-        existingStr &&
-        existingStr.midi + note.fret === note.midi &&
-        note.fret >= 0 &&
-        note.fret <= MAX_FRET
-      ) {
-        return note;
-      }
-      return {
-        ...note,
-        midi: pos.midi,
-        stringIndex: pos.stringIndex,
-        fret: pos.fret,
-        finger: pos.finger,
-      };
-    }),
+    notes: withPlannedFingers(notes, (_, idx) => song.source === 'lesson' && kept[idx] !== null),
   };
 }

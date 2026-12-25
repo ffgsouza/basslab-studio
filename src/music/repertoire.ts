@@ -826,7 +826,7 @@ export function buildRepertoireSong(item: RepertoireItem): PlayableSong {
   }
 
   const positions = item.tab
-    ? assignFingers(all.map((e) => ({ ...e.pos!, midi: e.midi })))
+    ? assignFingers(all.map((e) => ({ ...e.pos!, midi: e.midi, startBeat: e.start })))
     : optimizeBassFingering(all.map((e) => e.midi), STD4);
 
   const technique: NoteTechnique = 'normal';

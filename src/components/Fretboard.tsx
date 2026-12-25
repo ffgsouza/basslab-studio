@@ -26,6 +26,8 @@ interface FretboardProps {
   validationStatus?: 'idle' | 'correct' | 'wrong';
   externalPluck?: { stringIndex: number; fret: number; midi: number; tick: number } | null;
   onFretClick?: (stringIndex: number, fret: number, midi: number) => void;
+  /** Camada sobre o braço (ex.: mão animada). Mede as casas pelos atributos data-string/data-fret. */
+  overlay?: React.ReactNode;
 }
 
 const SINGLE_DOT_FRETS = new Set([3, 5, 7, 9, 15, 17, 19]);
@@ -61,6 +63,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
   validationStatus = 'idle',
   externalPluck = null,
   onFretClick,
+  overlay,
 }) => {
   const [vibratingString, setVibratingString] = useState<{ index: number; tick: number } | null>(null);
   const [lastPlucked, setLastPlucked] = useState<{ stringIndex: number; fret: number; midi: number } | null>(
@@ -142,7 +145,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
 
       {/* Scrollable Fretboard Container */}
       <div className="overflow-x-auto pb-2">
-        <div className="min-w-[820px] select-none">
+        <div className="relative flex min-w-[820px] flex-col select-none">
           {/* Fret Numbers Header */}
           <div className="flex items-center pl-11 mb-1">
             {frets.map((fret) => (
@@ -299,6 +302,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
                           <button
                             key={`cell-${str.index}-${fret}`}
                             type="button"
+                            data-string={str.index}
+                            data-fret={fret}
                             onClick={() => handlePluck(str.index, fret)}
                             style={{ flexGrow: getFretFlexWeight(fret), flexBasis: 0 }}
                             title={`${midiToNoteName(midi)} — Corda ${str.shortName}, Casa ${fret}`}
@@ -323,6 +328,7 @@ export const Fretboard: React.FC<FretboardProps> = ({
               })}
             </div>
           </div>
+          {overlay}
         </div>
       </div>
     </div>
