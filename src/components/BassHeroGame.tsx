@@ -53,6 +53,27 @@ interface FloatingJudgment {
   createdAt: number;
 }
 
+const STAGE_BACKGROUND = '#0a0b0e';
+const CANVAS_FONT = '"Figtree Variable", system-ui, sans-serif';
+
+let stageColorsCache: { theme: string | undefined; accent: string; neckTop: string; neckBottom: string } | null = null;
+
+/** Cores do tema ativo para o canvas; relê o CSS só quando o tema muda. */
+function getStageColors() {
+  const theme = document.documentElement.dataset.theme;
+  if (!stageColorsCache || stageColorsCache.theme !== theme) {
+    const css = getComputedStyle(document.documentElement);
+    const read = (name: string) => css.getPropertyValue(name).trim();
+    stageColorsCache = {
+      theme,
+      accent: read('--accent'),
+      neckTop: read('--neck-top'),
+      neckBottom: read('--neck-bottom'),
+    };
+  }
+  return stageColorsCache;
+}
+
 const LOOKAHEAD_SEC = 2.2;
 const PERFECT_WINDOW_SEC = 0.09;
 const GOOD_WINDOW_SEC = 0.32;
@@ -179,7 +200,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
     setHitsCount(hitsRef.current);
     setJudgment({
       text: isPerfect ? `PERFEITO! +${pts}` : `BOM! +${pts}`,
-      color: isPerfect ? '#34d399' : '#fbbf24',
+      color: isPerfect ? '#45d99a' : '#f7d046',
       createdAt: performance.now(),
     });
   }, []);
@@ -192,7 +213,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
     setMissesCount(missesRef.current);
     setJudgment({
       text: 'ERROU',
-      color: '#fb7185',
+      color: '#ff7b7b',
       createdAt: performance.now(),
     });
   }, []);
@@ -405,14 +426,19 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
       }
 
       // ================= DRAW HIGHWAY =================
-      const w = canvas.width;
-      const h = canvas.height;
+      // Desenha na resolução real da tela (nítido no tablet), em coordenadas CSS
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const colors = getStageColors();
       ctx.clearRect(0, 0, w, h);
 
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-      bgGrad.addColorStop(0, '#09090b');
-      bgGrad.addColorStop(1, '#1c1917');
-      ctx.fillStyle = bgGrad;
+      ctx.fillStyle = STAGE_BACKGROUND;
       ctx.fillRect(0, 0, w, h);
 
       const nStrings = tuning.stringCount;
@@ -420,6 +446,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
       const botWidth = w * 0.9;
       const topY = 26;
       const hitY = h - 64;
+      const hitYNorm = (hitY - topY) / (h - topY);
 
       const projectX = (laneFraction: number, yNorm: number) => {
         const curWidth = topWidth + (botWidth - topWidth) * yNorm;
@@ -435,13 +462,10 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
       ctx.lineTo((w - botWidth) / 2, h);
       ctx.closePath();
       const neckGrad = ctx.createLinearGradient(0, topY, 0, h);
-      neckGrad.addColorStop(0, '#18120e');
-      neckGrad.addColorStop(1, '#2d1c13');
+      neckGrad.addColorStop(0, colors.neckBottom);
+      neckGrad.addColorStop(1, colors.neckTop);
       ctx.fillStyle = neckGrad;
       ctx.fill();
-      ctx.strokeStyle = '#57534e';
-      ctx.lineWidth = 2;
-      ctx.stroke();
 
       // Draw scrolling beat grid lines
       const curBeat = songBeatRef.current;
@@ -457,9 +481,9 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
         const y = topY + (hitY - topY) * yNorm;
         const isBarLine = ((b % tsNum) + tsNum) % tsNum === 0;
         ctx.beginPath();
-        ctx.moveTo(projectX(0, yNorm), y);
-        ctx.lineTo(projectX(1, yNorm), y);
-        ctx.strokeStyle = isBarLine ? 'rgba(245, 158, 11, 0.32)' : 'rgba(255, 255, 255, 0.08)';
+        ctx.moveTo(projectX(0, yNorm * hitYNorm), y);
+        ctx.lineTo(projectX(1, yNorm * hitYNorm), y);
+        ctx.strokeStyle = isBarLine ? 'rgba(255, 255, 255, 0.3)' : 'rgba(255, 255, 255, 0.08)';
         ctx.lineWidth = isBarLine ? 2 : 1;
         ctx.stroke();
       }
@@ -477,12 +501,11 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
       }
 
       // Draw Hit Line
-      const hitYNorm = (hitY - topY) / (h - topY);
       ctx.beginPath();
       ctx.moveTo(projectX(0, hitYNorm), hitY);
       ctx.lineTo(projectX(1, hitYNorm), hitY);
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = colors.accent;
+      ctx.lineWidth = 4;
       ctx.stroke();
 
       // Draw target receptor circles at hitY
@@ -495,14 +518,14 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
 
         ctx.beginPath();
         ctx.arc(cx, hitY, recentlyPressed ? 24 : 20, 0, Math.PI * 2);
-        ctx.fillStyle = recentlyPressed ? strSpec.color : 'rgba(12, 10, 9, 0.85)';
+        ctx.fillStyle = recentlyPressed ? strSpec.color : 'rgba(10, 11, 14, 0.9)';
         ctx.fill();
         ctx.strokeStyle = strSpec.color;
         ctx.lineWidth = recentlyPressed ? 4 : 2.5;
         ctx.stroke();
 
-        ctx.fillStyle = recentlyPressed ? '#0c0a09' : '#e7e5e4';
-        ctx.font = 'bold 12px monospace';
+        ctx.fillStyle = recentlyPressed ? '#0a0b0e' : '#ffffff';
+        ctx.font = `bold 12px ${CANVAS_FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(strSpec.shortName, cx, hitY);
@@ -546,18 +569,26 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
           }
         }
 
+        // Halo da corda, cresce ao se aproximar da linha de acerto
+        if (ns.status !== 'missed') {
+          ctx.beginPath();
+          ctx.arc(x, y, radius * 1.45, 0, Math.PI * 2);
+          ctx.fillStyle = strSpec.color + '33';
+          ctx.fill();
+        }
+
         // Gem circle
         ctx.beginPath();
         ctx.arc(x, y, radius, 0, Math.PI * 2);
-        ctx.fillStyle = ns.status === 'missed' ? '#57534e' : strSpec.color;
+        ctx.fillStyle = ns.status === 'missed' ? '#5b5f68' : strSpec.color;
         ctx.fill();
-        ctx.strokeStyle = '#fafaf9';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = 1.5;
         ctx.stroke();
 
         // Fret number inside gem
-        ctx.fillStyle = '#0c0a09';
-        ctx.font = `900 ${Math.round(14 * scale)}px monospace`;
+        ctx.fillStyle = '#0a0b0e';
+        ctx.font = `900 ${Math.round(14 * scale)}px ${CANVAS_FONT}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(
@@ -568,14 +599,14 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
 
         // Chord label or note name beside gem
         if (ns.note.chordLabel && yNorm > 0.25) {
-          ctx.fillStyle = '#fbbf24';
-          ctx.font = 'bold 12px sans-serif';
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `bold 12px ${CANVAS_FONT}`;
           ctx.textAlign = 'left';
           ctx.fillText(ns.note.chordLabel, x + radius + 8, y);
         }
         if (yNorm > 0.45) {
           ctx.fillStyle = 'rgba(245,245,244,0.85)';
-          ctx.font = 'bold 10px monospace';
+          ctx.font = `bold 10px ${CANVAS_FONT}`;
           ctx.textAlign = 'right';
           ctx.fillText(midiToShortName(ns.note.midi), x - radius - 6, y);
         }
@@ -584,8 +615,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
       // Musical beat count-in banner before beat 0
       if (isPlaying && curBeat < 0) {
         const beatsLeft = Math.ceil(Math.abs(curBeat));
-        ctx.fillStyle = 'rgba(245, 158, 11, 0.92)';
-        ctx.font = '900 44px monospace';
+        ctx.fillStyle = colors.accent;
+        ctx.font = `900 72px ${CANVAS_FONT}`;
         ctx.textAlign = 'center';
         ctx.fillText(String(beatsLeft), w / 2, h * 0.42);
       }
@@ -607,10 +638,10 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
       {/* Top Game Controls Bar */}
       <div className="desk-card p-3.5 space-y-3">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <div>
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <div className="min-w-0">
               <span
-                className="text-[11px] font-semibold uppercase tracking-wider"
+                className="text-[12px] font-semibold"
                 style={{ color: 'var(--accent)' }}
               >
                 Bass Hero Minigame
@@ -625,7 +656,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
                 const found = ACADEMIC_CURRICULUM.find((l) => l.id === e.target.value);
                 if (found) onSelectSong(found.song);
               }}
-              className="desk-input px-2.5 py-1.5 text-xs"
+              className="desk-input max-w-full px-2.5 py-1.5 text-xs"
             >
               {song.source !== 'lesson' && (
                 <option value="custom">Música Atual ({song.title})</option>
@@ -734,42 +765,39 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
               compact
             />
           </div>
-          <span className="text-[11px] desk-muted">
-            Ajuste velocidade (25%–150%) e bateria ao vivo sem perder a pontuação.
-          </span>
         </div>
       </div>
 
       {/* Main Game Arena */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
         {/* Highway Canvas (Kept as high-contrast dark hardware surface) */}
-        <div className="lg:col-span-9 relative rounded-md border desk-border bg-stone-950 overflow-hidden shadow-md">
+        <div className="lg:col-span-9 relative self-start overflow-hidden rounded-2xl bg-[#0a0b0e]">
           {/* Top HUD Overlay */}
           <div className="pointer-events-none absolute top-3 left-3 right-3 z-20 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="rounded-xl bg-stone-950/85 border border-stone-800 px-3 py-1.5 backdrop-blur-sm">
-                <span className="block text-[10px] uppercase text-stone-400">Pontuação</span>
-                <span className="font-mono text-lg font-black text-amber-400">{score}</span>
+              <div className="rounded-lg bg-[#0a0b0e]/80 px-3 py-1.5">
+                <span className="block text-[12px] text-stone-400">Pontuação</span>
+                <span className="num text-2xl font-bold text-white">{score}</span>
               </div>
-              <div className="rounded-xl bg-stone-950/85 border border-stone-800 px-3 py-1.5 backdrop-blur-sm">
-                <span className="block text-[10px] uppercase text-stone-400">Combo</span>
-                <span className="font-mono text-lg font-black text-emerald-400">
-                  {combo}x <span className="text-xs text-stone-400">({multiplier}x pts)</span>
+              <div className="rounded-lg bg-[#0a0b0e]/80 px-3 py-1.5">
+                <span className="block text-[12px] text-stone-400">Combo</span>
+                <span className="num text-2xl font-bold text-white">
+                  {combo}x <span className="hidden text-xs text-stone-400 sm:inline">({multiplier}x pts)</span>
                 </span>
               </div>
-              <div className="rounded-xl bg-stone-950/85 border border-stone-800 px-3 py-1.5 backdrop-blur-sm">
-                <span className="block text-[10px] uppercase text-stone-400">Precisão</span>
-                <span className="font-mono text-lg font-black text-sky-400">{accuracy}%</span>
+              <div className="rounded-lg bg-[#0a0b0e]/80 px-3 py-1.5">
+                <span className="block text-[12px] text-stone-400">Precisão</span>
+                <span className="num text-2xl font-bold text-white">{accuracy}%</span>
               </div>
             </div>
 
             {/* Live Mic Pitch Badge */}
-            <div className="rounded-xl bg-stone-950/85 border border-stone-800 px-3 py-1.5 backdrop-blur-sm text-right">
-              <span className="flex items-center justify-end gap-1 text-[10px] uppercase text-stone-400">
+            <div className="rounded-lg bg-[#0a0b0e]/80 hidden px-3 py-1.5 text-right sm:block">
+              <span className="flex items-center justify-end gap-1 text-[12px] text-stone-400">
                 <Mic className="h-3 w-3 text-emerald-400" />
                 {audioState.isListening ? 'Baixo Real Ativo' : 'Teclado / Touch'}
               </span>
-              <span className="font-mono text-sm font-bold text-stone-100">
+              <span className="num text-sm font-bold text-stone-100">
                 {audioState.pitch
                   ? `${audioState.pitch.noteName} (${audioState.pitch.frequency.toFixed(0)}Hz)`
                   : '---'}
@@ -779,9 +807,9 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
 
           {/* Judgment Popup */}
           {judgment && performance.now() - judgment.createdAt < 750 && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-28 z-20 flex justify-center">
+            <div className="pointer-events-none absolute inset-x-0 bottom-44 z-20 flex justify-center">
               <span
-                className="rounded-full bg-stone-950/85 px-4 py-1 font-mono text-base font-black tracking-wider shadow-lg border border-stone-700"
+                className="rounded-full bg-stone-950/85 px-4 py-1 num text-base font-bold"
                 style={{ color: judgment.color }}
               >
                 {judgment.text}
@@ -791,14 +819,12 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
 
           <canvas
             ref={canvasRef}
-            width={900}
-            height={470}
-            className="w-full h-[380px] sm:h-[450px] block"
+            className="block h-[clamp(320px,calc(100dvh-400px),600px)] w-full"
           />
 
           {/* Interactive Touch / Click String Pads below highway */}
           <div
-            className="grid border-t border-stone-800 bg-stone-900/95 p-2 gap-2"
+            className="grid gap-2 p-2"
             style={{ gridTemplateColumns: `repeat(${tuning.stringCount}, minmax(0, 1fr))` }}
           >
             {tuning.strings.map((str, idx) => (
@@ -806,11 +832,11 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
                 key={str.index}
                 type="button"
                 onPointerDown={() => triggerLaneInput(idx)}
-                className="flex items-center justify-center gap-2 rounded-xl border border-stone-700 bg-stone-950 py-3 font-mono text-sm font-bold text-stone-100 active:scale-95 transition-transform cursor-pointer hover:bg-stone-800"
+                className="flex items-center justify-center gap-2 rounded-lg bg-white/8 py-3.5 num text-sm font-bold text-stone-100 active:scale-95 transition-transform cursor-pointer hover:bg-white/14"
                 style={{ borderBottom: `4px solid ${str.color}` }}
               >
                 <span style={{ color: str.color }}>{str.name}</span>
-                <span className="rounded bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-400">
+                <span className="hidden text-[12px] font-medium text-stone-400 sm:inline">
                   Tecla {keyLabels[idx]}
                 </span>
               </button>
@@ -819,8 +845,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
 
           {/* End-of-Song Summary Modal */}
           {isFinished && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
-              <div className="desk-card w-full max-w-md p-6 text-center shadow-2xl">
+            <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 p-4">
+              <div className="desk-card w-full max-w-md p-6 text-center ">
                 <Award className="mx-auto h-11 w-11 mb-2" style={{ color: 'var(--accent)' }} />
                 <h3 className="text-lg font-bold">Música Concluída!</h3>
                 <p className="text-xs desk-muted mt-1">{song.title}</p>
@@ -830,13 +856,13 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
                     <Star
                       key={s}
                       className={`h-7 w-7 ${
-                        s <= stars ? 'fill-amber-400 text-amber-400' : 'desk-dim'
+                        s <= stars ? 'fill-[var(--accent)] text-[var(--accent)]' : 'desk-dim'
                       }`}
                     />
                   ))}
                 </div>
 
-                <div className="desk-card-muted grid grid-cols-3 gap-2 p-3 text-xs font-mono mb-4">
+                <div className="desk-card-muted grid grid-cols-3 gap-2 p-3 text-xs num mb-4">
                   <div>
                     <span className="block desk-dim">Pontos</span>
                     <span className="text-base font-bold" style={{ color: 'var(--accent)' }}>
@@ -881,7 +907,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
           <div className="space-y-3">
             <div>
               <h3
-                className="text-xs font-semibold uppercase tracking-wider"
+                className="text-xs font-semibold"
                 style={{ color: 'var(--accent)' }}
               >
                 Como Jogar
@@ -889,7 +915,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
               <ul className="mt-2 space-y-2 text-xs desk-muted leading-relaxed">
                 <li>
                   <strong style={{ color: 'var(--text)' }}>1. Contrabaixo Real:</strong> Clique em{' '}
-                  <em>Ativar Mic</em> no topo. Quando a bolinha cruzar a linha dourada, toque a casa
+                  <em>Ligar mic</em> no topo. Quando a bolinha cruzar a linha de acerto, toque a casa
                   indicada no seu baixo.
                 </li>
                 <li>
@@ -908,14 +934,14 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
             </div>
 
             <div className="desk-card-muted p-2.5">
-              <span className="text-[11px] font-semibold uppercase desk-muted block mb-1.5">
+              <span className="text-[12px] font-semibold desk-muted block mb-1.5">
                 Próximas Notas
               </span>
               <div className="space-y-1 max-h-48 overflow-y-auto">
                 {song.notes.slice(0, 10).map((n, i) => (
                   <div
                     key={n.id}
-                    className="flex items-center justify-between text-xs font-mono border-b desk-border-subtle pb-1"
+                    className="flex items-center justify-between text-xs num border-b desk-border-subtle pb-1"
                   >
                     <span className="desk-dim">#{i + 1}</span>
                     <span className="font-semibold">{midiToNoteName(n.midi)}</span>
@@ -928,8 +954,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
             </div>
           </div>
 
-          <div className="desk-card-muted p-2.5 text-[11px] desk-muted">
-            Atalho: pressione <kbd className="desk-card px-1.5 py-0.5 font-mono">Espaço</kbd> para
+          <div className="desk-card-muted p-2.5 text-[12px] desk-muted">
+            Atalho: pressione <kbd className="desk-card px-1.5 py-0.5 num">Espaço</kbd> para
             pausar ou iniciar.
           </div>
         </div>

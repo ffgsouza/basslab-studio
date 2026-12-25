@@ -328,7 +328,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
               <Tv className="h-4 w-4 shrink-0" style={{ color: 'var(--danger)' }} />
               <h2 className="text-base font-semibold">Player YouTube &amp; Estudo ao Vivo</h2>
               <span
-                className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                className="rounded px-1.5 py-0.5 text-[12px] font-semibold"
                 style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
               >
                 Sem banco de dados
@@ -383,7 +383,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
 
         <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-wrap sm:flex-nowrap gap-2">
           <div className="relative flex-1 min-w-[220px]">
-            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 desk-dim" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 desk-dim" />
             <input
               type="text"
               value={inputValue}
@@ -412,7 +412,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                 saveYouTubeApiKey(e.target.value);
               }}
               placeholder="Cole sua chave AIza... (salva apenas no navegador)"
-              className="desk-input flex-1 min-w-[200px] px-2.5 py-1 font-mono text-xs"
+              className="desk-input flex-1 min-w-[200px] px-2.5 py-1 num text-xs"
             />
           </div>
         )}
@@ -446,9 +446,9 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                   />
                   <div className="min-w-0 flex-1">
                     <h3 className="text-xs sm:text-sm font-semibold truncate">{activeVideo.title}</h3>
-                    <p className="text-[11px] desk-muted truncate">{activeVideo.author}</p>
+                    <p className="text-[12px] desk-muted truncate">{activeVideo.author}</p>
                   </div>
-                  <div className="desk-card-muted px-2 py-1 font-mono text-[11px] shrink-0">
+                  <div className="desk-card-muted px-2 py-1 num text-[12px] shrink-0">
                     {formatSeconds(currentTime)} / {formatSeconds(duration)}
                   </div>
                 </div>
@@ -524,13 +524,13 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1">
-                      <span className="text-[11px] desk-muted mr-1">Velocidade</span>
+                      <span className="text-[12px] desk-muted mr-1">Velocidade</span>
                       {SPEED_OPTIONS.map((rate) => (
                         <button
                           key={rate}
                           type="button"
                           onClick={() => handleChangeSpeed(rate)}
-                          className={`px-2 py-0.5 rounded font-mono text-[11px] border ${
+                          className={`px-2 py-0.5 rounded num text-[12px] border ${
                             Math.abs(playbackRate - rate) < 0.01
                               ? 'desk-btn-accent font-semibold'
                               : 'desk-btn desk-muted'
@@ -548,7 +548,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setPointA(currentTime)}
-                      className="desk-btn px-2 py-0.5 font-mono text-[11px]"
+                      className="desk-btn px-2 py-0.5 num text-[12px]"
                     >
                       A: {pointA !== null ? formatSeconds(pointA) : '--:--'}
                     </button>
@@ -562,7 +562,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                           setPointB(currentTime);
                         }
                       }}
-                      className="desk-btn px-2 py-0.5 font-mono text-[11px]"
+                      className="desk-btn px-2 py-0.5 num text-[12px]"
                     >
                       B: {pointB !== null ? formatSeconds(pointB) : '--:--'}
                     </button>
@@ -570,7 +570,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                       type="button"
                       disabled={pointA === null || pointB === null || pointB <= pointA}
                       onClick={() => setLoopEnabled((v) => !v)}
-                      className={`flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium disabled:opacity-40 ${
+                      className={`flex items-center gap-1 px-2.5 py-0.5 text-[12px] font-medium disabled:opacity-40 ${
                         loopEnabled ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
                       }`}
                     >
@@ -585,7 +585,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                           setPointB(null);
                           setLoopEnabled(false);
                         }}
-                        className="desk-btn px-2 py-0.5 text-[11px] desk-muted"
+                        className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
                       >
                         Limpar
                       </button>
@@ -613,7 +613,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                 <span className="text-xs font-semibold">Braço Virtual de Apoio</span>
                 {audioState.pitch && (
                   <span
-                    className="rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold"
+                    className="rounded px-1.5 py-0.5 num text-[12px] font-semibold"
                     style={{ backgroundColor: 'var(--success-soft)', color: 'var(--success)' }}
                   >
                     Mic: {audioState.pitch.noteName} ({audioState.pitch.frequency.toFixed(0)} Hz)
@@ -626,7 +626,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                   aria-label="Tônica da escala de apoio"
                   value={scaleRootPc}
                   onChange={(e) => setScaleRootPc(Number(e.target.value))}
-                  className="desk-input px-2 py-0.5 text-[11px]"
+                  className="desk-input px-2 py-0.5 text-[12px]"
                 >
                   {PITCH_CLASS_LABELS.map((item) => (
                     <option key={item.pc} value={item.pc}>
@@ -638,7 +638,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                   aria-label="Escala de apoio"
                   value={scaleId}
                   onChange={(e) => setScaleId(e.target.value)}
-                  className="desk-input px-2 py-0.5 text-[11px]"
+                  className="desk-input px-2 py-0.5 text-[12px]"
                 >
                   {SCALES_AND_ARPEGGIOS.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -649,7 +649,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowFretboard((v) => !v)}
-                  className="desk-btn px-2 py-0.5 text-[11px] desk-muted"
+                  className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
                 >
                   {showFretboard ? 'Ocultar' : 'Mostrar'}
                 </button>
@@ -681,7 +681,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setSearchResults(null)}
-                  className="desk-btn px-2 py-0.5 text-[11px] desk-muted"
+                  className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
                 >
                   Ver Histórico
                 </button>
@@ -706,7 +706,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                       );
                     }
                   }}
-                  className="desk-btn px-2 py-0.5 text-[10.5px] desk-muted"
+                  className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
                   title={apiKey.trim() ? 'Buscar aqui' : 'Abrir busca no YouTube em nova aba'}
                 >
                   {preset.label}
@@ -744,7 +744,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                         />
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-medium truncate">{item.title}</p>
-                          <p className="text-[10.5px] desk-muted truncate">{item.author}</p>
+                          <p className="text-[12px] desk-muted truncate">{item.author}</p>
                         </div>
                       </button>
 
@@ -773,7 +773,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
           <div className="desk-card p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold">Cifra / Anotações do Vídeo</span>
-              <span className="text-[10.5px] desk-dim">Salvo por vídeo no navegador</span>
+              <span className="text-[12px] desk-dim">Salvo por vídeo no navegador</span>
             </div>
             <textarea
               rows={8}

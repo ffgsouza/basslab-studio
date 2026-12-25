@@ -220,7 +220,7 @@ export const TunerView: React.FC<TunerViewProps> = ({
               />
             )}
           </div>
-          <div className="desk-dim flex w-full max-w-xl justify-between text-[10px]">
+          <div className="desk-dim flex w-full max-w-xl justify-between text-[12px]">
             <span>-50 (baixo)</span>
             <span>0</span>
             <span>+50 (alto)</span>
@@ -243,7 +243,7 @@ export const TunerView: React.FC<TunerViewProps> = ({
                   }}
                 >
                   <div className="text-sm font-semibold">{midiToNoteName(s.midi)}</div>
-                  <div className="desk-dim text-[10px] tabular-nums">
+                  <div className="desk-dim text-[12px] tabular-nums">
                     {(a4Hz * Math.pow(2, (s.midi - 69) / 12)).toFixed(2)} Hz
                   </div>
                 </div>
