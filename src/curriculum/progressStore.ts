@@ -33,6 +33,8 @@ export interface UserPreferences {
   latencyMs: number | null;
   /** Referência de afinação do afinador (Hz). */
   a4Hz: number;
+  /** Fone ou entrada por cabo: o microfone não ouve o app, então guia e bateria podem tocar na avaliação. */
+  isolatedInput: boolean;
 }
 
 export interface BassLabStore {
@@ -54,6 +56,7 @@ const DEFAULT_STORE: BassLabStore = {
     theme: 'estudio',
     latencyMs: null,
     a4Hz: 440,
+    isolatedInput: false,
   },
 };
 

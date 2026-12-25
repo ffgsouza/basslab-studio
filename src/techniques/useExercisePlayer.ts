@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bassSynth } from '../audio/bassSynth';
 import { drumMachine } from '../audio/drumMachine';
+import { evaluationWindow, JUDGE_DELAY_SEC } from '../audio/evaluation';
 import { audioInputManager } from '../audio/pitchDetector';
 import { describeTimingSummary, summarizeTiming } from '../audio/timing';
 import {
@@ -11,7 +12,7 @@ import {
   splitLoopRange,
   START_DELAY_SEC,
 } from '../audio/transport';
-import { evaluationWindow, isJudgeable, judgeNote, NoteWindow } from './analysis';
+import { isJudgeable, judgeNote } from './analysis';
 import { BEATS_PER_BAR } from './exercise';
 import { ResolvedExercise } from './types';
 import { groupIntoVoices, renderVoice, Voice, VoiceSegment, voiceSegments } from './voice';
@@ -52,7 +53,7 @@ interface PendingNote {
   index: number;
   midi: number;
   expected: number;
-  window: NoteWindow;
+  durSec: number;
 }
 
 const CACHE_LIMIT = 160;
@@ -184,9 +185,9 @@ export function useExercisePlayer(
       const latency = audioInputManager.getLatencySec();
       const done: Record<number, NoteStatus> = {};
       pending = pending.filter((p) => {
-        if (now < p.expected + latency + p.window.after + 0.11) return true;
-        const frames = audioInputManager.getPitchFrames(p.expected + latency - 0.5, now);
-        const verdict = judgeNote(frames, p.midi, p.expected, latency, p.window, {
+        if (now < p.expected + latency + evaluationWindow(p.durSec).after + JUDGE_DELAY_SEC) return true;
+        const frames = audioInputManager.getPitchFrames(p.expected + latency - 1.2, now);
+        const verdict = judgeNote(frames, p.midi, p.expected, p.durSec, latency, {
           octaveTolerant: settingsRef.current.octaveTolerant,
         });
         p.lap.judged++;
@@ -258,7 +259,7 @@ export function useExercisePlayer(
               index: i,
               midi: notes[i].midi,
               expected: clock.timeAt(iteration * totalBeats + notes[i].startBeat),
-              window: evaluationWindow(notes[i].beats, secPerBeat),
+              durSec: notes[i].beats * secPerBeat,
             });
           } else {
             lap.skipped++;

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Circle,
   Gamepad2,
   Music2,
   Pause,
@@ -8,6 +9,7 @@ import {
   Repeat,
   RotateCcw,
   SkipBack,
+  Square,
   Timer,
   Volume2,
   VolumeX,
@@ -20,15 +22,18 @@ import {
   DrumPatternId,
   recommendDrumPatternForSong,
 } from '../audio/drumMachine';
-import { AudioInputState, audioInputManager, isPitchMatch } from '../audio/pitchDetector';
 import {
-  describeTimingSummary,
-  summarizeTiming,
-  EVAL_WINDOW_AFTER_SEC,
-  EVAL_WINDOW_BEFORE_SEC,
-  formatTimingVerdict,
-  judgeTiming,
-} from '../audio/timing';
+  answers,
+  evaluationWindow,
+  isNewAttack,
+  JUDGE_DELAY_SEC,
+  judgeableDuration,
+  judgePlayed,
+  NoteJudgement,
+} from '../audio/evaluation';
+import { AudioInputState, audioInputManager } from '../audio/pitchDetector';
+import { MAX_RECORDING_SEC } from '../audio/recorder';
+import { describeTimingSummary, formatTimingVerdict, summarizeTiming } from '../audio/timing';
 import {
   BeatClock,
   gridIndicesInRange,
@@ -41,14 +46,41 @@ import { getScaleById, mapScaleToFretboard, SCALES_AND_ARPEGGIOS } from '../musi
 import { midiToNoteName, midiToPtNoteName, PITCH_CLASS_LABELS } from '../music/tuning';
 import { countBars, loopLengthBeats, sliceSongToBars } from '../music/practice';
 import { BassTuning, PlayableSong, SongNote } from '../music/types';
+import { Take, TakeBuilder } from '../takes/take';
 import { DrumLoopControl } from './DrumLoopControl';
 import { ContextualAIButton } from './ContextualAIButton';
 import { HandFretboard } from './hands/HandFretboard';
+import { IsolatedInputToggle } from './IsolatedInputToggle';
 import { SpeedControl } from './SpeedControl';
+import { TakeReview } from './TakeReview';
 
 type PracticeMode = 'guided' | 'playalong' | 'free';
 
 const NO_NOTES: SongNote[] = [];
+
+/** Sobra gravada depois da última nota, para o som não acabar cortado. */
+const RECORD_TAIL_SEC = 0.6;
+/** Depois de o app tocar uma nota sem fone, o microfone ainda a ouve por este tempo. */
+const OWN_SOUND_SEC = 1.2;
+/** No modo guiado, quanto uma altura precisa durar para ser acusada como nota errada. */
+const WRONG_HOLD_SEC = 0.1;
+
+/** Sobrevive à troca de aba, que desmonta o Simulador. */
+let lastTake: Take | null = null;
+
+function describeJudgement(midi: number, j: NoteJudgement): string {
+  const name = midiToNoteName(midi);
+  switch (j.result) {
+    case 'hit':
+      return `${name} certa${j.timing ? `, ${formatTimingVerdict(j.timing)}` : ''}`;
+    case 'wrong':
+      return `Era ${name}, você tocou ${midiToNoteName(j.played!.midi)}`;
+    case 'held':
+      return `${name} já soava: faltou atacar de novo`;
+    case 'missed':
+      return `Não ouvi ${name} no tempo`;
+  }
+}
 
 const TRAINER_START_SPEED = 0.7;
 const TRAINER_STEP = 0.05;
@@ -63,6 +95,10 @@ interface SimulatorViewProps {
   onToggleShowNoteNames: () => void;
   audioState: AudioInputState;
   octaveTolerant: boolean;
+  /** Fone ou cabo: o microfone não ouve o que o app toca. */
+  isolatedInput: boolean;
+  onChangeIsolatedInput: (value: boolean) => void;
+  latencyCalibrated: boolean;
   activeLessonMeta?: {
     title: string;
     objective: string;
@@ -90,6 +126,9 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   onToggleShowNoteNames: _onToggleShowNoteNames,
   audioState,
   octaveTolerant,
+  isolatedInput,
+  onChangeIsolatedInput,
+  latencyCalibrated,
   activeLessonMeta,
   onLaunchMinigame,
   onOpenImporter,
@@ -192,9 +231,33 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   const playheadBeatRef = useRef(0);
   /** Desvios de tempo (s) das notas acertadas no modo acompanhar. */
   const timingOffsetsRef = useRef<number[]>([]);
-  const lastAcceptedAtRef = useRef(0);
-  const lastWrongMidiRef = useRef<number | null>(null);
-  const lastWrongAtRef = useRef(0);
+  /** Modo guiado: só ataques depois deste instante (relógio do áudio) contam. */
+  const listenFromRef = useRef(0);
+  const advancingRef = useRef(false);
+
+  const isolatedInputRef = useRef(isolatedInput);
+  isolatedInputRef.current = isolatedInput;
+  /** Gravação em andamento; o efeito do transporte a encerra ao parar. */
+  const builderRef = useRef<TakeBuilder | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [take, setTakeState] = useState<Take | null>(() => lastTake);
+  const setTake = useCallback((t: Take | null) => {
+    lastTake = t;
+    setTakeState(t);
+  }, []);
+  const reviewListeningRef = useRef(false);
+  const reviewRef = useRef<HTMLDivElement | null>(null);
+
+  const ignoreOwnSound = useCallback((sec = OWN_SOUND_SEC) => {
+    if (!isolatedInputRef.current) listenFromRef.current = bassSynth.getContext().currentTime + sec;
+  }, []);
+  const handleReviewListening = useCallback(
+    (listening: boolean) => {
+      reviewListeningRef.current = listening;
+      ignoreOwnSound();
+    },
+    [ignoreOwnSound]
+  );
   const ribbonRef = useRef<HTMLDivElement | null>(null);
 
   const effectiveBpm = Math.round(song.bpm * speedMultiplier);
@@ -283,41 +346,39 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     }
   }, [currentIndex]);
 
-  // Guided mode (paused): listen to real bass audio pitch and wait for matching note
+  // Guiado, parado: espera um ataque novo da nota certa, com altura estável
   useEffect(() => {
     if (mode !== 'guided' || isPlaying || finished || !currentNote || !audioState.isListening) return;
-    const pitch = audioState.pitch;
-    if (!pitch) return;
+    if (advancingRef.current || reviewListeningRef.current) return;
+    const now = audioInputManager.getContextTime();
+    // Só o último segundo: antes disso o começo do trecho lido pareceria um ataque
+    const played = audioInputManager
+      .getPlayedNotes(now - 1)
+      .find((n) => n.time > now - 1 && isNewAttack(n, listenFromRef.current));
+    if (!played) return;
+    const correct = answers(played, currentNote.midi, { octaveTolerant });
+    // O ataque pode começar com um harmônico: espera firmar antes de acusar erro
+    if (!correct && played.end - played.time < WRONG_HOLD_SEC && now - played.end < 0.2) return;
+    listenFromRef.current = played.time;
 
-    const now = performance.now();
-    if (now - lastAcceptedAtRef.current < 340) return;
-
-    if (isPitchMatch(pitch, currentNote.midi, { octaveTolerant })) {
-      lastAcceptedAtRef.current = now;
-      lastWrongMidiRef.current = null;
+    if (correct) {
       setValidationStatus('correct');
-      setFeedbackMsg(
-        `Certo! ${midiToNoteName(currentNote.midi)} reconhecida (${pitch.frequency.toFixed(1)} Hz)`
-      );
-      const timer = setTimeout(() => {
+      setFeedbackMsg(`Certo! ${midiToNoteName(currentNote.midi)} reconhecida`);
+      advancingRef.current = true;
+      window.setTimeout(() => {
+        advancingRef.current = false;
         setValidationStatus('idle');
         advanceNote(true);
       }, 170);
-      return () => clearTimeout(timer);
-    } else if (pitch.clarity > 0.72) {
-      if (lastWrongMidiRef.current !== pitch.midi || now - lastWrongAtRef.current > 900) {
-        lastWrongMidiRef.current = pitch.midi;
-        lastWrongAtRef.current = now;
-        setMistakes((m) => m + 1);
-      }
+    } else if (!played.octaveJump) {
+      setMistakes((m) => m + 1);
       setValidationStatus('wrong');
       setFeedbackMsg(
-        `Nota errada: você tocou ${pitch.noteName} (${pitch.frequency.toFixed(0)} Hz), esperado ${midiToNoteName(currentNote.midi)} (Corda ${tuning.strings[currentNote.stringIndex]?.shortName} • Casa ${currentNote.fret})`
+        `Nota errada: você tocou ${midiToNoteName(played.midi)}, esperado ${midiToNoteName(currentNote.midi)} (Corda ${tuning.strings[currentNote.stringIndex]?.shortName} • Casa ${currentNote.fret})`
       );
     }
   }, [
-    audioState.pitch,
-    audioState.isListening,
+    audioState,
     mode,
     isPlaying,
     finished,
@@ -340,6 +401,25 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     lapMissesRef.current = 0;
   }, []);
 
+  const finishRecording = useCallback(
+    async (builder: TakeBuilder) => {
+      if (builderRef.current === builder) builderRef.current = null;
+      setIsRecording(false);
+      const result = await audioInputManager.stopRecording();
+      const next = result && builder.build(result.audio, result.frames);
+      if (!next) {
+        setFeedbackMsg('Gravação curta demais para comparar. Toque ao menos uma nota do exercício.');
+        return;
+      }
+      setTake(next);
+      // Sem calibração o fim da gravação julga de novo: o placar mostra o mesmo resultado
+      setHits(next.hits);
+      setMistakes(next.judged - next.hits);
+      requestAnimationFrame(() => reviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    },
+    [setTake]
+  );
+
   // Transporte no relógio do AudioContext com agendamento antecipado (Guiado e Acompanhar)
   useEffect(() => {
     if (mode === 'free' || !isPlaying || song.notes.length === 0) return;
@@ -357,12 +437,28 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     let lastWrittenBeat = Number.NaN;
     let raf = 0;
     // Notas aguardando avaliação pelo microfone (tempo esperado no relógio do áudio)
-    let pendingEvals: Array<{ midi: number; expected: number }> = [];
+    let pendingEvals: Array<{
+      midi: number;
+      expected: number;
+      durSec: number;
+      iteration: number;
+      record: ((j: NoteJudgement) => void) | null;
+    }> = [];
+    /** Último ataque já usado como resposta: ele não vale para a nota seguinte. */
+    let usedAttack = -Infinity;
+    /** Volta encerrada que ainda espera o veredito das últimas notas. */
+    let closingLap: number | null = null;
+    /** A música acabou; falta julgar as últimas notas e gravar a sobra. */
+    let endingAt: number | null = null;
+    const recordingStart = ctx.currentTime;
+    const builder = builderRef.current;
 
-    const restartAt = (beat: number) => {
-      clock = new BeatClock(beat, ctx.currentTime + START_DELAY_SEC, song.bpm * speedRef.current);
+    const restartAt = (beat: number, countIn = 0) => {
+      clock = new BeatClock(beat - countIn, ctx.currentTime + START_DELAY_SEC, song.bpm * speedRef.current);
       segmentStartBeat = beat;
-      scheduledUntil = beat;
+      scheduledUntil = beat - countIn;
+      endingAt = null;
+      closingLap = null;
       uiIteration = 0;
       const firstIdx = song.notes.findIndex((n) => n.startBeat >= beat);
       lastTriggeredIdx = (firstIdx === -1 ? song.notes.length : firstIdx) - 1;
@@ -371,7 +467,19 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
       lastWrittenBeat = beat;
     };
 
-    restartAt(song.notes[currentIndex]?.startBeat ?? 0);
+    // Quem toca junto precisa de um compasso de contagem para entrar no tempo da primeira nota
+    const listeningAtStart = audioStateRef.current.isListening;
+    restartAt(song.notes[currentIndex]?.startBeat ?? 0, listeningAtStart ? tsNum : 0);
+    if (listeningAtStart) {
+      setValidationStatus('idle');
+      setFeedbackMsg('Contagem de um compasso. Entre junto na primeira nota.');
+    }
+
+    const click = (beat: number, time: number) => {
+      const accent = ((beat % tsNum) + tsNum) % tsNum === 0;
+      bassSynth.playMetronomeClick(accent, time);
+      builder?.addClick(time, accent);
+    };
 
     const scheduleAudio = (now: number) => {
       const horizon = clock.beatAt(now + SCHEDULE_AHEAD_SEC);
@@ -379,20 +487,24 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
       const to = Math.min(horizon, cap);
       if (to <= scheduledUntil) return;
       const secPerBeat = 60 / clock.bpm;
+      // Sem fone, guia e bateria entrariam no microfone e contariam como notas suas
+      const quiet = audioStateRef.current.isListening && !isolatedInputRef.current;
 
-      for (const seg of splitLoopRange(scheduledUntil, to, totalBeats)) {
+      for (const b of gridIndicesInRange(scheduledUntil, Math.min(to, segmentStartBeat), 1)) click(b, clock.timeAt(b));
+
+      for (const seg of splitLoopRange(Math.max(scheduledUntil, segmentStartBeat), to, totalBeats)) {
         const base = seg.iteration * totalBeats;
         if (metronomeRef.current) {
           for (const b of gridIndicesInRange(seg.from, seg.to, 1)) {
-            bassSynth.playMetronomeClick(((b % tsNum) + tsNum) % tsNum === 0, clock.timeAt(base + b));
+            click(b, clock.timeAt(base + b));
           }
         }
-        if (drumsRef.current) {
+        if (drumsRef.current && !quiet) {
           for (const step of gridIndicesInRange(seg.from, seg.to, 0.25)) {
             drumMachine.triggerStep(drumPatternRef.current, step, clock.timeAt(base + step * 0.25));
           }
         }
-        if (playBackingRef.current) {
+        if (playBackingRef.current && !quiet) {
           for (const { item: n } of itemsStartingInRange(song.notes, seg.from, seg.to)) {
             bassSynth.playNoteAtTime(
               n.midi,
@@ -423,12 +535,17 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
 
       scheduleAudio(now);
 
+      const inCountIn = clock.beatAt(now) < segmentStartBeat;
       const absBeat = Math.max(segmentStartBeat, clock.beatAt(now));
 
-      if (!loopRef.current && absBeat >= (uiIteration + 1) * totalBeats) {
+      if (endingAt === null && !loopRef.current && absBeat >= (uiIteration + 1) * totalBeats) endingAt = now;
+      if (endingAt !== null && pendingEvals.length === 0 && now >= endingAt + (builder ? RECORD_TAIL_SEC : 0)) {
         setIsPlaying(false);
         setFinished(true);
-        const total = Math.max(1, song.notes.length);
+        // Começar no meio da música não dá 100% com meia dúzia de notas: o total é o da música
+        const secPerBeat = 60 / clock.bpm;
+        const judgeable = song.notes.filter((_, i) => judgeableDuration(song.notes, i, secPerBeat) !== null).length;
+        const total = Math.max(1, judgeable, hitsRef.current + mistakesRef.current);
         const acc = audioStateRef.current.isListening
           ? Math.round((hitsRef.current / total) * 100)
           : 100;
@@ -439,20 +556,26 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         return;
       }
 
+      if (builder && clock.beatAt(now) > segmentStartBeat && now - recordingStart > MAX_RECORDING_SEC) {
+        setIsPlaying(false);
+        setFeedbackMsg('Gravação encerrada: chegou ao limite de 10 minutos.');
+        return;
+      }
+
       const iteration = Math.floor(absBeat / totalBeats);
-      if (iteration > uiIteration) {
+      if (endingAt === null && iteration > uiIteration) {
+        closingLap = uiIteration;
         uiIteration = iteration;
         lastTriggeredIdx = -1;
         setCurrentIndex(0);
-        handleLapCompleted();
       }
 
-      const currentBeat = absBeat - uiIteration * totalBeats;
+      const currentBeat = Math.min(totalBeats, absBeat - uiIteration * totalBeats);
       playheadBeatRef.current = currentBeat;
       lastWrittenBeat = currentBeat;
 
       // Atualiza a UI quando a nota de fato soa
-      for (let i = lastTriggeredIdx + 1; i < song.notes.length; i++) {
+      for (let i = lastTriggeredIdx + 1; !inCountIn && i < song.notes.length; i++) {
         const n = song.notes[i];
         if (n.startBeat > currentBeat) break;
         lastTriggeredIdx = i;
@@ -466,7 +589,12 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
 
         if (audioStateRef.current.isListening) {
           // Avalia depois, numa janela em torno do tempo esperado + latência calibrada
-          pendingEvals.push({ midi: n.midi, expected: clock.timeAt(uiIteration * totalBeats + n.startBeat) });
+          const expected = clock.timeAt(uiIteration * totalBeats + n.startBeat);
+          const secPerBeat = 60 / clock.bpm;
+          const durSec = judgeableDuration(song.notes, i, secPerBeat);
+          const record =
+            builder?.addNote(n, uiIteration, expected, n.durationBeats * secPerBeat, durSec) ?? null;
+          if (durSec !== null) pendingEvals.push({ midi: n.midi, expected, durSec, iteration: uiIteration, record });
         } else {
           setValidationStatus('idle');
           setFeedbackMsg(
@@ -476,33 +604,49 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
       }
 
       // Avaliação com compensação de latência
-      if (pendingEvals.length > 0) {
-        const latency = audioInputManager.getLatencySec();
-        while (pendingEvals.length > 0 && now >= pendingEvals[0].expected + latency + EVAL_WINDOW_AFTER_SEC) {
-          const ev = pendingEvals.shift()!;
-          const center = ev.expected + latency;
-          const match = audioInputManager.findMatch(ev.midi, center - EVAL_WINDOW_BEFORE_SEC, center + EVAL_WINDOW_AFTER_SEC, {
-            octaveTolerant: octaveTolerantRef.current,
-          });
-          if (match) {
-            const verdict = judgeTiming(match.time, ev.expected, latency);
-            timingOffsetsRef.current.push(verdict.offsetSec);
-            setHits((h) => h + 1);
-            setValidationStatus('correct');
-            setFeedbackMsg(`${midiToNoteName(ev.midi)} certa, ${formatTimingVerdict(verdict)}`);
-          } else {
-            lapMissesRef.current += 1;
-            setValidationStatus('wrong');
-            setFeedbackMsg(`Não ouvi ${midiToNoteName(ev.midi)} no tempo`);
-          }
+      const closeLap = () => {
+        if (closingLap === null || pendingEvals.some((p) => p.iteration <= closingLap!)) return;
+        closingLap = null;
+        handleLapCompleted();
+      };
+      const latency = audioInputManager.getLatencySec();
+      while (
+        pendingEvals.length > 0 &&
+        now >= pendingEvals[0].expected + latency + evaluationWindow(pendingEvals[0].durSec).after + JUDGE_DELAY_SEC
+      ) {
+        const ev = pendingEvals.shift()!;
+        const judgement = judgePlayed(
+          audioInputManager.getPlayedNotes(ev.expected + latency - 0.5),
+          ev,
+          latency,
+          { octaveTolerant: octaveTolerantRef.current },
+          usedAttack
+        );
+        ev.record?.(judgement);
+        if (judgement.result === 'hit') {
+          usedAttack = judgement.played!.time;
+          timingOffsetsRef.current.push(judgement.timing!.offsetSec);
+          setHits((h) => h + 1);
+          setValidationStatus('correct');
+        } else {
+          lapMissesRef.current += 1;
+          setMistakes((m) => m + 1);
+          setValidationStatus('wrong');
         }
+        setFeedbackMsg(describeJudgement(ev.midi, judgement));
+        closeLap();
       }
+      closeLap();
 
       raf = requestAnimationFrame(tick);
     };
 
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      ignoreOwnSound();
+      if (builder) void finishRecording(builder);
+    };
     // Intentionally excludes speedMultiplier/loopOn/metronomeOn/playBackingNote (read via refs for live updates)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, isPlaying, song, tuning, onPracticeCompleted]);
@@ -563,6 +707,38 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     setValidationStatus('idle');
     setFeedbackMsg('Reiniciado! Toque a primeira nota destacada ou aperte o play.');
   }, []);
+
+  /** Grava uma passada do começo (da música ou do trecho); parar ou chegar ao fim encerra. */
+  const handleRecord = useCallback(async () => {
+    if (builderRef.current) {
+      setIsPlaying(false);
+      return;
+    }
+    if (isRecording || mode === 'free') return;
+    setIsRecording(true);
+    handleReset();
+    try {
+      if (!audioInputManager.getState().isListening) await audioInputManager.start();
+      const input = audioInputManager.getState();
+      if (!input.isListening) throw new Error(input.error ?? 'Entrada de áudio indisponível.');
+      await audioInputManager.startRecording();
+      builderRef.current = new TakeBuilder({
+        songTitle: song.title,
+        bpm: Math.round(song.bpm * speedRef.current),
+        beatsPerBar: song.timeSignature[0] || 4,
+        barOffset: barRange && song !== fullSong ? barRange.from - 1 : 0,
+        latencySec: audioInputManager.getLatencySec(),
+        calibrated: latencyCalibrated,
+        octaveTolerant: octaveTolerantRef.current,
+      });
+      audioStateRef.current = input;
+      setIsPlaying(true);
+    } catch (err) {
+      setIsRecording(false);
+      setValidationStatus('wrong');
+      setFeedbackMsg(err instanceof Error ? err.message : 'Não consegui iniciar a gravação.');
+    }
+  }, [isRecording, mode, handleReset, song, fullSong, barRange, latencyCalibrated]);
 
   const handleTogglePlay = useCallback(() => {
     if (mode === 'free') return;
@@ -652,6 +828,8 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     `flex items-center justify-center gap-1.5 px-3 text-[13px] font-semibold ${
       on ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
     }`;
+
+  const showIsolatedToggle = audioState.isListening && (drumsOn || playBackingNote);
 
   const playbackControls = (
     <>
@@ -834,6 +1012,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                     playheadBeatRef.current = n.startBeat;
                     setFinished(false);
                     setValidationStatus('idle');
+                    ignoreOwnSound();
                     bassSynth.playNote(n.midi, 0.65, 0.85, n.technique);
                     setAutoPluck({
                       stringIndex: n.stringIndex,
@@ -878,9 +1057,16 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         </div>
       )}
 
+      <div ref={reviewRef} className="scroll-mt-2">
+        <TakeReview take={take} busy={isPlaying} onChangeTake={setTake} onListeningChange={handleReviewListening} />
+      </div>
+
       {mode !== 'free' && (
         <>
-          <div className="desk-card flex flex-wrap items-center gap-2 p-3 sm:hidden">{playbackControls}</div>
+          <div className="desk-card flex flex-wrap items-center gap-2 p-3 sm:hidden">
+            {playbackControls}
+            {showIsolatedToggle && <IsolatedInputToggle isolated={isolatedInput} onChange={onChangeIsolatedInput} />}
+          </div>
 
           <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
             {/* Trecho por compassos + treino progressivo */}
@@ -1106,10 +1292,29 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   <Play className="ml-0.5 h-6 w-6" fill="currentColor" />
                 )}
               </button>
+              <button
+                type="button"
+                onClick={() => void handleRecord()}
+                disabled={isPlaying && !isRecording}
+                aria-pressed={isRecording}
+                title={isRecording ? 'Parar gravação' : 'Gravar do começo e comparar com a referência'}
+                className="desk-btn flex items-center justify-center gap-1.5 px-3 text-[13px] font-semibold disabled:opacity-40"
+                style={isRecording ? { backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' } : undefined}
+              >
+                {isRecording ? (
+                  <Square className="h-3.5 w-3.5" fill="currentColor" />
+                ) : (
+                  <Circle className="h-3.5 w-3.5" fill="currentColor" style={{ color: 'var(--danger)' }} />
+                )}
+                {isRecording ? 'Gravando' : 'Gravar'}
+              </button>
               {mode === 'guided' && !isPlaying && currentNote && !finished && (
                 <button
                   type="button"
-                  onClick={() => bassSynth.playNote(currentNote.midi, 0.8, 0.85, currentNote.technique)}
+                  onClick={() => {
+                    ignoreOwnSound();
+                    bassSynth.playNote(currentNote.midi, 0.8, 0.85, currentNote.technique);
+                  }}
                   title="Ouvir a nota alvo"
                   aria-label="Ouvir a nota alvo"
                   className="desk-btn flex items-center justify-center desk-muted"
@@ -1148,6 +1353,11 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               </div>
             </div>
             <div className="hidden flex-wrap items-center gap-2 sm:flex">{playbackControls}</div>
+            {showIsolatedToggle && (
+              <div className="hidden sm:block">
+                <IsolatedInputToggle isolated={isolatedInput} onChange={onChangeIsolatedInput} />
+              </div>
+            )}
           </div>
         </div>
       ) : (

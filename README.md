@@ -14,6 +14,7 @@ https://ffgsouza.github.io/basslab-studio/
   - **Tablatura ASCII:** leitura de tablaturas 4/5/6 cordas com técnicas (`h`, `p`, `/`, `x`).
   - **Arquivos `.mid`, `.midi`, `.xml`, `.musicxml`, `.mxl`, `.gp`, `.gp3`, `.gp4`, `.gp5`, `.gpx`.**
 - **Minigame "Bass Hero":** pista em perspectiva com suporte simultâneo a áudio real do baixo, teclado (`1–6` ou `A–H`), toque na tela e modo *Demo Auto*.
+- **Gravar e comparar:** o botão *Gravar* do Simulador grava seu baixo com contagem de um compasso, toca junto com a referência e mostra numa linha do tempo o que adiantou, atrasou, saiu errado ou não soou. O áudio fica só no aparelho (dá para guardar ali ou baixar em WAV).
 - **Técnicas:** 13 páginas (pizzicato, palheta, palm mute, slap, pop, ghost notes, hammer-on, pull-off, slide, bend, vibrato, tapping e harmônicos) com exercícios tocáveis, som próprio de cada técnica, avaliação de altura e tempo pelo microfone e medidores de bend e vibrato.
 - **Academia (20 Lições):** currículo progressivo do Iniciante ao Avançado (incluindo Bossa Nova, Samba, Baião, Walking Bass, Menor Melódica/Alterada e compassos ímpares).
 

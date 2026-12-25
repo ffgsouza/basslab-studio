@@ -115,8 +115,8 @@ export const TunerView: React.FC<TunerViewProps> = ({
     timersRef.current.push(
       window.setTimeout(() => {
         const onsets = audioInputManager
-          .getOnsets(expected[0] - 0.2, endTime)
-          .map((o) => o.time);
+          .getPlayedNotes(expected[0] - 0.2)
+          .map((n) => n.time);
         const result = computeLatencyCalibration(expected, onsets);
         if (result) {
           setLastResult(result);

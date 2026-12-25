@@ -2,46 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   centsFromMidi,
   computeLatencyCalibration,
-  findPitchMatch,
   formatTimingVerdict,
-  isOnset,
   judgeTiming,
-  PitchFrame,
 } from '../timing';
-
-const frame = (time: number, exactMidi: number): PitchFrame => ({
-  time,
-  midi: Math.round(exactMidi),
-  exactMidi,
-  clarity: 0.9,
-});
-
-describe('findPitchMatch', () => {
-  const history = [frame(1.0, 28), frame(1.05, 28), frame(1.3, 33.1), frame(1.35, 33)];
-
-  it('acha o primeiro quadro com a nota dentro da janela', () => {
-    expect(findPitchMatch(history, 33, 1.2, 1.5, { octaveTolerant: false })?.time).toBe(1.3);
-  });
-
-  it('ignora quadros fora da janela', () => {
-    expect(findPitchMatch(history, 33, 1.4, 1.6, { octaveTolerant: false })).toBeNull();
-  });
-
-  it('aceita oitava acima em notas graves quando tolerante', () => {
-    const h = [frame(2, 40)];
-    expect(findPitchMatch(h, 28, 1.9, 2.1, { octaveTolerant: true })).not.toBeNull();
-    expect(findPitchMatch(h, 28, 1.9, 2.1, { octaveTolerant: false })).toBeNull();
-  });
-});
-
-describe('isOnset', () => {
-  it('detecta nota após silêncio e troca de nota', () => {
-    expect(isOnset(null, frame(1, 28))).toBe(true);
-    expect(isOnset(frame(1, 28), frame(1.2, 28))).toBe(true);
-    expect(isOnset(frame(1, 28), frame(1.016, 28.1))).toBe(false);
-    expect(isOnset(frame(1, 28), frame(1.016, 30))).toBe(true);
-  });
-});
 
 describe('judgeTiming', () => {
   it('desconta a latência e classifica', () => {

@@ -13,18 +13,12 @@ export interface PitchFrame {
   midi: number;
   exactMidi: number;
   clarity: number;
-}
-
-export interface OnsetEvent {
-  time: number;
-  midi: number;
+  /** Nível do som mais recente da janela. Serve para perceber a mesma nota tocada de novo. */
+  level?: number;
 }
 
 /** Latência padrão antes de calibrar (saída + entrada + detecção). */
 export const DEFAULT_LATENCY_SEC = 0.1;
-/** Janela de avaliação em torno do tempo esperado (já compensado). */
-export const EVAL_WINDOW_BEFORE_SEC = 0.15;
-export const EVAL_WINDOW_AFTER_SEC = 0.2;
 /** Até aqui a nota conta como "no tempo" no feedback. */
 export const ON_TIME_TOLERANCE_SEC = 0.045;
 
@@ -42,33 +36,6 @@ export function midiMatches(exactMidi: number, targetMidi: number, opts: MatchOp
     );
   }
   return false;
-}
-
-/** Primeiro quadro do histórico em [from, to] que bate com a nota alvo. */
-export function findPitchMatch(
-  history: readonly PitchFrame[],
-  targetMidi: number,
-  from: number,
-  to: number,
-  opts: MatchOptions
-): PitchFrame | null {
-  for (const f of history) {
-    if (f.time < from) continue;
-    if (f.time > to) break;
-    if (midiMatches(f.exactMidi, targetMidi, opts)) return f;
-  }
-  return null;
-}
-
-/**
- * Detecta início de nota: quadro com pitch depois de silêncio, ou troca de nota
- * (mais de meio tom) em relação ao quadro anterior com pitch.
- */
-export function isOnset(prev: PitchFrame | null, current: PitchFrame | null, maxGapSec = 0.09): boolean {
-  if (!current) return false;
-  if (!prev) return true;
-  if (current.time - prev.time > maxGapSec) return true;
-  return Math.abs(current.exactMidi - prev.exactMidi) >= 0.6;
 }
 
 export interface TimingVerdict {
