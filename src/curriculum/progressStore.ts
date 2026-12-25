@@ -14,7 +14,14 @@ export interface SongHighScore {
   stars: 1 | 2 | 3;
 }
 
-export type AppThemeId = 'claro' | 'gradiente' | 'escuro' | 'madeira';
+export const APP_THEME_IDS = ['estudio', 'palco', 'luthier', 'dia'] as const;
+export type AppThemeId = (typeof APP_THEME_IDS)[number];
+
+/** Converte temas de versões antigas ('claro', 'gradiente', 'escuro', 'madeira') para os atuais. */
+export function normalizeTheme(value: unknown): AppThemeId {
+  if (APP_THEME_IDS.includes(value as AppThemeId)) return value as AppThemeId;
+  return value === 'madeira' ? 'luthier' : 'estudio';
+}
 
 export interface UserPreferences {
   tuningId: BassConfigId;
@@ -44,7 +51,7 @@ const DEFAULT_STORE: BassLabStore = {
     orientation: 'tab',
     octaveTolerant: true,
     showNoteNames: true,
-    theme: 'claro',
+    theme: 'estudio',
     latencyMs: null,
     a4Hz: 440,
   },
@@ -54,12 +61,14 @@ const DEFAULT_STORE: BassLabStore = {
 export function normalizeStore(parsed: Partial<BassLabStore> | null | undefined): BassLabStore {
   const isRecord = (v: unknown): v is Record<string, unknown> =>
     typeof v === 'object' && v !== null && !Array.isArray(v);
+  const savedPreferences = isRecord(parsed?.preferences) ? parsed!.preferences : {};
   return {
     lessons: isRecord(parsed?.lessons) ? (parsed!.lessons as BassLabStore['lessons']) : {},
     songScores: isRecord(parsed?.songScores) ? (parsed!.songScores as BassLabStore['songScores']) : {},
     preferences: {
       ...DEFAULT_STORE.preferences,
-      ...(isRecord(parsed?.preferences) ? parsed!.preferences : {}),
+      ...savedPreferences,
+      theme: normalizeTheme((savedPreferences as Partial<UserPreferences>).theme),
     },
   };
 }

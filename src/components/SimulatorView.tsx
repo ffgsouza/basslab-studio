@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
-  Compass,
   Gamepad2,
   Music2,
   Pause,
@@ -9,6 +8,7 @@ import {
   Repeat,
   RotateCcw,
   SkipBack,
+  Timer,
   Volume2,
   VolumeX,
   XCircle,
@@ -152,7 +152,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   // Validation stats
   const [validationStatus, setValidationStatus] = useState<'idle' | 'correct' | 'wrong'>('idle');
   const [feedbackMsg, setFeedbackMsg] = useState<string>(
-    'Toque a nota destacada no seu baixo, clique no braço ou aperte Reproduzir.'
+    'Toque a nota destacada no seu baixo, clique no braço ou aperte o play.'
   );
   const [hits, setHits] = useState(0);
   const [mistakes, setMistakes] = useState(0);
@@ -215,7 +215,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     setDrumPattern(recommendDrumPatternForSong(song));
     playheadBeatRef.current = 0;
     setValidationStatus('idle');
-    setFeedbackMsg('Toque a nota destacada no seu baixo, clique no braço ou aperte Reproduzir.');
+    setFeedbackMsg('Toque a nota destacada no seu baixo, clique no braço ou aperte o play.');
   }, [song]);
 
   // Stop free jam loop if leaving free mode
@@ -561,7 +561,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     setAutoPluck(null);
     playheadBeatRef.current = 0;
     setValidationStatus('idle');
-    setFeedbackMsg('Reiniciado! Toque a primeira nota destacada ou aperte Reproduzir.');
+    setFeedbackMsg('Reiniciado! Toque a primeira nota destacada ou aperte o play.');
   }, []);
 
   const handleTogglePlay = useCallback(() => {
@@ -648,395 +648,161 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     });
   }, [hits, mistakes, accuracy, currentNote, tuning, feedbackMsg, onTelemetryChange]);
 
+  const controlClass = (on: boolean) =>
+    `flex items-center justify-center gap-1.5 px-3 text-[13px] font-semibold ${
+      on ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
+    }`;
+
+  const playbackControls = (
+    <>
+      <button
+        type="button"
+        onClick={() => setLoopOn((l) => !l)}
+        aria-pressed={loopOn}
+        title="Repetir exercício em loop contínuo"
+        className={controlClass(loopOn)}
+      >
+        <Repeat className="h-4 w-4" />
+        Loop
+      </button>
+      <button
+        type="button"
+        onClick={() => setMetronomeOn((m) => !m)}
+        aria-pressed={metronomeOn}
+        className={controlClass(metronomeOn)}
+      >
+        <Timer className="h-4 w-4" />
+        Metrônomo
+      </button>
+      <button
+        type="button"
+        onClick={() => setPlayBackingNote((b) => !b)}
+        aria-pressed={playBackingNote}
+        className={controlClass(playBackingNote)}
+      >
+        {playBackingNote ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+        Som guia
+      </button>
+      <div className="sm:ml-auto">
+        <SpeedControl baseBpm={song.bpm} speed={speedMultiplier} onChange={setSpeedMultiplier} compact />
+      </div>
+    </>
+  );
+
+  const progressPct =
+    song.notes.length > 0
+      ? ((finished ? song.notes.length : Math.min(currentIndex, song.notes.length)) / song.notes.length) * 100
+      : 0;
+
   return (
     <div className="space-y-3">
-      {/* Top Practice Header Card */}
-      <div className="desk-card p-3.5">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className="rounded px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-              >
-                {song.source === 'lesson'
-                  ? 'Lição Acadêmica'
-                  : song.source === 'cifra'
-                    ? 'Cifra Importada'
-                    : song.source === 'tab'
-                      ? 'Tablatura'
-                      : song.source === 'file'
-                        ? 'Arquivo MIDI/GP'
-                        : 'Estudo'}
-              </span>
-              <span className="font-mono text-xs desk-muted">
-                {song.notes.length} notas • {effectiveBpm} BPM
-                {speedMultiplier !== 1 ? ` (orig. ${song.bpm})` : ''} • {song.timeSignature[0]}/
-                {song.timeSignature[1]}
-              </span>
-            </div>
-            <h2 className="mt-1 text-base sm:text-lg font-semibold truncate">{song.title}</h2>
-            {activeLessonMeta ? (
-              <p className="text-xs desk-muted mt-0.5">{activeLessonMeta.objective}</p>
-            ) : (
-              song.artist && <p className="text-xs desk-muted mt-0.5">{song.artist}</p>
-            )}
-          </div>
-
-          {/* Mode Tabs & Actions */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <div className="desk-card-muted flex p-0.5 gap-0.5">
-              {(
-                [
-                  { id: 'guided', label: 'Guiado' },
-                  { id: 'playalong', label: 'Tempo Real' },
-                  { id: 'free', label: 'Livre & Escalas' },
-                ] as { id: PracticeMode; label: string }[]
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => {
-                    setIsPlaying(false);
-                    setMode(m.id);
-                  }}
-                  className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
-                    mode === m.id ? 'desk-btn-accent font-semibold' : 'desk-muted'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={onOpenImporter}
-              className="desk-btn flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium"
-            >
-              <Music2 className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-              Cifra / Tab
-            </button>
-
-            <button
-              type="button"
-              onClick={onLaunchMinigame}
-              className="desk-btn-primary flex items-center gap-1.5 px-3 py-1 text-xs font-semibold"
-            >
-              <Gamepad2 className="h-3.5 w-3.5" />
-              Minigame
-            </button>
-
-            {onAskAI && (
-              <ContextualAIButton
-                onClick={() =>
-                  onAskAI(
-                    `Estou praticando "${song.title}" (${song.bpm} BPM, ${tuning.shortLabel}) no Simulador com ${accuracy}% de precisão (${hits} acertos, ${mistakes} erros). ${
-                      currentNote
-                        ? `A nota atual é ${midiToPtNoteName(currentNote.midi)} na corda ${tuning.strings[currentNote.stringIndex]?.shortName} casa ${currentNote.fret}.`
-                        : ''
-                    } Me dê uma dica objetiva de técnica e digitação.`
-                  )
-                }
-                title="Perguntar ao Professor IA sobre este exercício"
-              />
-            )}
-          </div>
+      {/* Cabeçalho do estudo */}
+      <div className="flex flex-col gap-3 px-1 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <h2 className="truncate text-xl font-bold sm:text-2xl">{song.title}</h2>
+          <p className="num mt-0.5 text-[13px] desk-muted">
+            {song.source !== 'lesson' && song.artist ? `${song.artist} · ` : ''}
+            {effectiveBpm} BPM{speedMultiplier !== 1 ? ` (original ${song.bpm})` : ''} · {song.timeSignature[0]}/
+            {song.timeSignature[1]} · {song.notes.length} notas
+          </p>
+          {activeLessonMeta && (
+            <p className="mt-1 max-w-[70ch] text-[13px] desk-muted">{activeLessonMeta.objective}</p>
+          )}
         </div>
 
-        {/* Always-Visible Playback Transport, Speed Control & Live Feedback */}
-        {mode !== 'free' && (
-          <div className="mt-3 space-y-2.5 border-t desk-border-subtle pt-3">
-            {/* Transport + Speed Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleTogglePlay}
-                  className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors ${
-                    isPlaying ? 'desk-btn-accent' : 'desk-btn-primary'
-                  }`}
-                >
-                  {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                  {isPlaying ? 'Pausar' : finished ? 'Tocar de Novo' : 'Reproduzir'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setLoopOn((l) => !l)}
-                  title="Repetir exercício em loop contínuo"
-                  className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium ${
-                    loopOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
-                  }`}
-                >
-                  <Repeat className="h-3.5 w-3.5" />
-                  Loop
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setMetronomeOn((m) => !m)}
-                  className={`px-2.5 py-1.5 text-xs font-medium ${
-                    metronomeOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
-                  }`}
-                >
-                  Metrônomo
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPlayBackingNote((b) => !b)}
-                  className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium ${
-                    playBackingNote ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
-                  }`}
-                >
-                  {playBackingNote ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-                  Som Guia
-                </button>
-
-                {mode === 'guided' && !isPlaying && currentNote && !finished && (
-                  <button
-                    type="button"
-                    onClick={() => bassSynth.playNote(currentNote.midi, 0.8, 0.85, currentNote.technique)}
-                    className="desk-btn flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium"
-                  >
-                    <Volume2 className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-                    Ouvir Nota
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPlaying(false);
-                    setCurrentIndex((i) => Math.max(0, i - 1));
-                  }}
-                  title="Nota anterior"
-                  className="desk-btn p-1.5 desk-muted"
-                >
-                  <SkipBack className="h-3.5 w-3.5" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="desk-btn flex items-center gap-1 px-2.5 py-1.5 text-xs desk-muted"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Reiniciar
-                </button>
-              </div>
-
-              {/* Unified Playback Speed Control */}
-              <SpeedControl
-                baseBpm={song.bpm}
-                speed={speedMultiplier}
-                onChange={setSpeedMultiplier}
-                compact
-              />
-            </div>
-
-            {/* Trecho por compassos + treino progressivo */}
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="desk-muted">Trecho:</span>
-              <label className="desk-muted" htmlFor="bar-from">compasso</label>
-              <input
-                id="bar-from"
-                type="number"
-                min={1}
-                max={totalBars}
-                value={barFromInput}
-                onChange={(e) => setBarFromInput(Number(e.target.value) || 1)}
-                className="desk-input w-14 px-1.5 py-1"
-              />
-              <label className="desk-muted" htmlFor="bar-to">a</label>
-              <input
-                id="bar-to"
-                type="number"
-                min={1}
-                max={totalBars}
-                value={barToInput}
-                onChange={(e) => setBarToInput(Number(e.target.value) || 1)}
-                className="desk-input w-14 px-1.5 py-1"
-              />
-              <span className="desk-dim">de {totalBars}</span>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="desk-segment" role="group" aria-label="Modo de estudo">
+            {(
+              [
+                { id: 'guided', label: 'Guiado' },
+                { id: 'playalong', label: 'Tempo real' },
+                { id: 'free', label: 'Livre' },
+              ] as { id: PracticeMode; label: string }[]
+            ).map((m) => (
               <button
+                key={m.id}
                 type="button"
-                className="desk-btn px-2.5 py-1"
+                aria-pressed={mode === m.id}
                 onClick={() => {
-                  const from = Math.max(1, Math.min(barFromInput, totalBars));
-                  const to = Math.max(from, Math.min(barToInput, totalBars));
                   setIsPlaying(false);
-                  setBarRange({ from, to });
-                  setLoopOn(true);
+                  setMode(m.id);
                 }}
               >
-                Praticar trecho
+                {m.label}
               </button>
-              {barRange && (
-                <button
-                  type="button"
-                  className="desk-btn px-2.5 py-1 desk-muted"
-                  onClick={() => {
-                    setIsPlaying(false);
-                    setBarRange(null);
-                  }}
-                >
-                  Música inteira
-                </button>
-              )}
-              <span className="mx-1 h-4 w-px" style={{ backgroundColor: 'var(--border)' }} />
-              <button
-                type="button"
-                title="Começa em 70% e sobe 5% a cada volta sem erro, até 100%"
-                className={`px-2.5 py-1 font-medium ${trainerOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'}`}
-                onClick={() => {
-                  if (!trainerOn) {
-                    setSpeedMultiplier(TRAINER_START_SPEED);
-                    setLoopOn(true);
-                  }
-                  setTrainerOn((t) => !t);
-                }}
-              >
-                Treino progressivo{trainerOn ? ` · ${Math.round(speedMultiplier * 100)}%` : ''}
-              </button>
-              {lapCount > 0 && <span className="desk-dim">Volta {lapCount + 1}</span>}
-            </div>
-
-            {/* Drum Loop Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <DrumLoopControl
-                enabled={drumsOn}
-                onToggle={() => setDrumsOn((d) => !d)}
-                patternId={drumPattern}
-                onChangePattern={setDrumPattern}
-                volume={drumVolume}
-                onChangeVolume={handleChangeDrumVolume}
-              />
-              <span className="text-[11px] desk-dim">
-                Bateria sincronizada com BPM e Controle de Velocidade.
-              </span>
-            </div>
-
-            {/* Feedback & Accuracy Row */}
-            <div className="desk-card-muted flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
-              <div className="flex items-center gap-2">
-                {validationStatus === 'correct' ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: 'var(--success)' }} />
-                ) : validationStatus === 'wrong' ? (
-                  <XCircle className="h-4 w-4 shrink-0" style={{ color: 'var(--danger)' }} />
-                ) : (
-                  <Compass className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
-                )}
-                <span
-                  className="text-xs font-medium"
-                  style={
-                    validationStatus === 'correct'
-                      ? { color: 'var(--success)' }
-                      : validationStatus === 'wrong'
-                        ? { color: 'var(--danger)' }
-                        : undefined
-                  }
-                >
-                  {finished
-                    ? `Estudo concluído! Precisão final: ${accuracy}% (${hits} acertos, ${mistakes} erros).`
-                    : feedbackMsg}
-                </span>
-              </div>
-
-              <div className="desk-card px-2.5 py-0.5 font-mono text-xs">
-                <span style={{ color: 'var(--success)' }} className="font-bold">
-                  {hits}
-                </span>
-                <span className="desk-dim"> / </span>
-                <span style={{ color: 'var(--danger)' }}>{mistakes} err</span>
-                <span className="desk-muted ml-2">({accuracy}%)</span>
-              </div>
-            </div>
-            {timingSummaryText && (
-              <p className="px-1 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                Tempo: {timingSummaryText}
-              </p>
-            )}
+            ))}
           </div>
-        )}
 
-        {/* Standalone Drum Looper in Free & Scales Mode */}
-        {mode === 'free' && (
-          <div className="mt-3 space-y-2.5 border-t desk-border-subtle pt-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFreeJamPlaying((p) => !p)}
-                  className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md ${
-                    freeJamPlaying ? 'desk-btn-accent' : 'desk-btn-primary'
-                  }`}
-                >
-                  {freeJamPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                  {freeJamPlaying ? 'Parar Bateria' : 'Tocar Bateria'}
-                </button>
-
-                <DrumLoopControl
-                  enabled
-                  onToggle={() => setFreeJamPlaying((p) => !p)}
-                  patternId={drumPattern}
-                  onChangePattern={(id) => {
-                    setDrumPattern(id);
-                    setFreeBpm(DRUM_PATTERNS[id].defaultBpm);
-                  }}
-                  volume={drumVolume}
-                  onChangeVolume={handleChangeDrumVolume}
-                />
-
-                <label className="desk-card-muted flex items-center gap-1.5 px-2.5 py-1 text-xs">
-                  <span className="desk-muted">BPM</span>
-                  <input
-                    type="number"
-                    min={50}
-                    max={180}
-                    value={freeBpm}
-                    onChange={(e) =>
-                      setFreeBpm(Math.max(50, Math.min(180, Number(e.target.value) || 96)))
-                    }
-                    className="w-12 bg-transparent font-mono font-semibold outline-none"
-                    style={{ color: 'var(--accent)' }}
-                  />
-                </label>
-
-                <div className="flex items-center gap-1.5 px-1">
-                  {[0, 1, 2, 3].map((dot) => (
-                    <span
-                      key={dot}
-                      className="h-2.5 w-2.5 rounded-full transition-transform"
-                      style={{
-                        backgroundColor:
-                          freeJamPlaying && freeBeatPulse % 4 === dot
-                            ? dot === 0
-                              ? 'var(--accent)'
-                              : 'var(--success)'
-                            : 'var(--border)',
-                        transform:
-                          freeJamPlaying && freeBeatPulse % 4 === dot ? 'scale(1.2)' : 'scale(1)',
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <SpeedControl
-                baseBpm={freeBpm}
-                speed={freeSpeed}
-                onChange={setFreeSpeed}
-                compact
-              />
-            </div>
-            <p className="text-[11px] desk-muted">
-              Escolha uma escala ou arpejo abaixo, solte a bateria e pratique grooves em tempo real no braço.
-            </p>
-          </div>
-        )}
+          <button
+            type="button"
+            onClick={onOpenImporter}
+            title="Abrir cifra, tablatura ou arquivo"
+            aria-label="Abrir cifra, tablatura ou arquivo"
+            className="desk-btn flex items-center justify-center"
+          >
+            <Music2 className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onLaunchMinigame}
+            title="Tocar esta música no Minigame"
+            aria-label="Tocar esta música no Minigame"
+            className="desk-btn flex items-center justify-center"
+          >
+            <Gamepad2 className="h-4 w-4" />
+          </button>
+          {onAskAI && (
+            <ContextualAIButton
+              onClick={() =>
+                onAskAI(
+                  `Estou praticando "${song.title}" (${song.bpm} BPM, ${tuning.shortLabel}) no Simulador com ${accuracy}% de precisão (${hits} acertos, ${mistakes} erros). ${
+                    currentNote
+                      ? `A nota atual é ${midiToPtNoteName(currentNote.midi)} na corda ${tuning.strings[currentNote.stringIndex]?.shortName} casa ${currentNote.fret}.`
+                      : ''
+                  } Me dê uma dica objetiva de técnica e digitação.`
+                )
+              }
+              title="Perguntar ao Professor IA sobre este exercício"
+            />
+          )}
+        </div>
       </div>
+
+      {/* Braço do instrumento: o centro da tela */}
+      <HandFretboard
+        notes={mode === 'free' ? NO_NOTES : song.notes}
+        currentIndex={currentIndex}
+        isPlaying={isPlaying}
+        secPerBeat={60 / (song.bpm * speedMultiplier)}
+        tuning={tuning}
+        orientation={orientation}
+        showNoteNames={showNoteNames}
+        maxFret={maxFret}
+        scaleNotes={scaleNotes}
+        targetPosition={
+          currentNote && !finished
+            ? {
+                stringIndex: currentNote.stringIndex,
+                fret: currentNote.fret,
+                finger: currentNote.finger,
+                technique: currentNote.technique,
+              }
+            : null
+        }
+        nextPosition={
+          nextNote && !finished
+            ? {
+                stringIndex: nextNote.stringIndex,
+                fret: nextNote.fret,
+                finger: nextNote.finger,
+              }
+            : null
+        }
+        detectedMidi={audioState.pitch?.midi ?? null}
+        validationStatus={validationStatus}
+        externalPluck={autoPluck}
+        onFretClick={handleFretClick}
+      />
 
       {/* Note Sequence Ribbon (for Guided / Play-Along) */}
       {mode !== 'free' && song.notes.length > 0 && (
@@ -1046,7 +812,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
               Sequência de Notas ({Math.min(currentIndex + 1, song.notes.length)} / {song.notes.length})
             </span>
             {currentNote && (
-              <span className="font-mono font-semibold" style={{ color: 'var(--accent)' }}>
+              <span className="num font-semibold" style={{ color: 'var(--accent)' }}>
                 Alvo: {midiToPtNoteName(currentNote.midi)} • Corda{' '}
                 {tuning.strings[currentNote.stringIndex]?.shortName} • Casa {currentNote.fret} • Dedo{' '}
                 {currentNote.finger === 0 ? 'Solta (0)' : currentNote.finger}
@@ -1096,13 +862,13 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   }
                 >
                   <span
-                    className="h-3.5 text-[10px] font-semibold truncate max-w-[60px]"
+                    className="h-3.5 text-[12px] font-semibold truncate max-w-[60px]"
                     style={{ color: 'var(--accent)' }}
                   >
                     {n.chordLabel ?? ''}
                   </span>
-                  <span className="font-mono text-xs font-bold">{midiToNoteName(n.midi)}</span>
-                  <span className="font-mono text-[10.5px] desk-muted">
+                  <span className="num text-xs font-bold">{midiToNoteName(n.midi)}</span>
+                  <span className="num text-[12px] desk-muted">
                     {strName}:{n.fret}
                   </span>
                 </button>
@@ -1112,48 +878,105 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         </div>
       )}
 
-      {/* Interactive Bass Fretboard (Hardware Display Surface) */}
-      <HandFretboard
-        notes={mode === 'free' ? NO_NOTES : song.notes}
-        currentIndex={currentIndex}
-        isPlaying={isPlaying}
-        secPerBeat={60 / (song.bpm * speedMultiplier)}
-        tuning={tuning}
-        orientation={orientation}
-        showNoteNames={showNoteNames}
-        maxFret={maxFret}
-        scaleNotes={scaleNotes}
-        targetPosition={
-          currentNote && !finished
-            ? {
-                stringIndex: currentNote.stringIndex,
-                fret: currentNote.fret,
-                finger: currentNote.finger,
-                technique: currentNote.technique,
-              }
-            : null
-        }
-        nextPosition={
-          nextNote && !finished
-            ? {
-                stringIndex: nextNote.stringIndex,
-                fret: nextNote.fret,
-                finger: nextNote.finger,
-              }
-            : null
-        }
-        detectedMidi={audioState.pitch?.midi ?? null}
-        validationStatus={validationStatus}
-        externalPluck={autoPluck}
-        onFretClick={handleFretClick}
-      />
+      {mode !== 'free' && (
+        <>
+          <div className="desk-card flex flex-wrap items-center gap-2 p-3 sm:hidden">{playbackControls}</div>
+
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+            {/* Trecho por compassos + treino progressivo */}
+            <div className="desk-card p-4">
+              <h3 className="mb-2.5 text-[14px] font-semibold">Praticar um trecho</h3>
+              <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                <span className="desk-muted">Trecho:</span>
+                <label className="desk-muted" htmlFor="bar-from">compasso</label>
+                <input
+                  id="bar-from"
+                  type="number"
+                  min={1}
+                  max={totalBars}
+                  value={barFromInput}
+                  onChange={(e) => setBarFromInput(Number(e.target.value) || 1)}
+                  className="desk-input w-14 px-1.5 py-1"
+                />
+                <label className="desk-muted" htmlFor="bar-to">a</label>
+                <input
+                  id="bar-to"
+                  type="number"
+                  min={1}
+                  max={totalBars}
+                  value={barToInput}
+                  onChange={(e) => setBarToInput(Number(e.target.value) || 1)}
+                  className="desk-input w-14 px-1.5 py-1"
+                />
+                <span className="desk-dim">de {totalBars}</span>
+                <button
+                  type="button"
+                  className="desk-btn px-2.5 py-1"
+                  onClick={() => {
+                    const from = Math.max(1, Math.min(barFromInput, totalBars));
+                    const to = Math.max(from, Math.min(barToInput, totalBars));
+                    setIsPlaying(false);
+                    setBarRange({ from, to });
+                    setLoopOn(true);
+                  }}
+                >
+                  Praticar trecho
+                </button>
+                {barRange && (
+                  <button
+                    type="button"
+                    className="desk-btn px-2.5 py-1 desk-muted"
+                    onClick={() => {
+                      setIsPlaying(false);
+                      setBarRange(null);
+                    }}
+                  >
+                    Música inteira
+                  </button>
+                )}
+                <button
+                  type="button"
+                  title="Começa em 70% e sobe 5% a cada volta sem erro, até 100%"
+                  className={`px-2.5 py-1 font-medium ${trainerOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'}`}
+                  onClick={() => {
+                    if (!trainerOn) {
+                      setSpeedMultiplier(TRAINER_START_SPEED);
+                      setLoopOn(true);
+                    }
+                    setTrainerOn((t) => !t);
+                  }}
+                >
+                  Treino progressivo{trainerOn ? ` · ${Math.round(speedMultiplier * 100)}%` : ''}
+                </button>
+                {lapCount > 0 && <span className="desk-dim">Volta {lapCount + 1}</span>}
+              </div>
+              {timingSummaryText && (
+                <p className="mt-2.5 text-[13px] desk-muted">Tempo: {timingSummaryText}</p>
+              )}
+            </div>
+
+            <div className="desk-card p-4">
+              <h3 className="mb-2.5 text-[14px] font-semibold">Bateria de apoio</h3>
+              <DrumLoopControl
+                enabled={drumsOn}
+                onToggle={() => setDrumsOn((d) => !d)}
+                patternId={drumPattern}
+                onChangePattern={setDrumPattern}
+                volume={drumVolume}
+                onChangeVolume={handleChangeDrumVolume}
+              />
+              <p className="mt-2 text-[12px] desk-dim">Segue o BPM e a velocidade escolhidos no player.</p>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Scale & Arpeggio Explorer (decluttered; orientation/notes live in Ribbon) */}
       <div className="desk-card p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
           <div>
             <h3 className="text-xs font-semibold">Explorador de Escalas, Modos &amp; Arpejos</h3>
-            <p className="text-[11px] desk-muted">
+            <p className="text-[12px] desk-muted">
               Sobrepõe notas da escala ou arpejo diretamente no braço do instrumento.
             </p>
           </div>
@@ -1192,7 +1015,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div>
-            <label className="block text-[11px] desk-muted mb-1">Tônica (Root)</label>
+            <label className="block text-[12px] desk-muted mb-1">Tônica (Root)</label>
             <select
               value={scaleRootPc}
               onChange={(e) => {
@@ -1210,7 +1033,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
           </div>
 
           <div className="sm:col-span-2">
-            <label className="block text-[11px] desk-muted mb-1">Escala / Modo / Arpejo</label>
+            <label className="block text-[12px] desk-muted mb-1">Escala / Modo / Arpejo</label>
             <select
               value={scaleId}
               onChange={(e) => {
@@ -1232,7 +1055,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
           <div className="desk-card-muted mt-2.5 p-2 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <span className="desk-muted">{activeScaleDef.description}</span>
             <span
-              className="desk-card shrink-0 font-mono text-[11px] px-2 py-0.5"
+              className="desk-card shrink-0 num text-[12px] px-2 py-0.5"
               style={{ color: 'var(--accent)' }}
             >
               {activeScaleDef.intervalLabels.join(' - ')}
@@ -1240,6 +1063,156 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Player fixo no rodapé da área de estudo */}
+      {mode !== 'free' ? (
+        <div className="player-dock sticky bottom-0 z-30 overflow-hidden">
+          <div className="h-1" style={{ backgroundColor: 'var(--border)' }}>
+            <div className="h-full" style={{ width: `${progressPct}%`, backgroundColor: 'var(--accent)' }} />
+          </div>
+          <div className="space-y-2.5 p-3">
+            <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+              <button
+                type="button"
+                onClick={handleReset}
+                title="Reiniciar"
+                aria-label="Reiniciar"
+                className="desk-btn flex items-center justify-center desk-muted"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsPlaying(false);
+                  setCurrentIndex((i) => Math.max(0, i - 1));
+                }}
+                title="Nota anterior"
+                aria-label="Nota anterior"
+                className="desk-btn flex items-center justify-center desk-muted"
+              >
+                <SkipBack className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleTogglePlay}
+                title={isPlaying ? 'Pausar' : finished ? 'Tocar de novo' : 'Reproduzir'}
+                aria-label={isPlaying ? 'Pausar' : finished ? 'Tocar de novo' : 'Reproduzir'}
+                className="play-btn"
+              >
+                {isPlaying ? (
+                  <Pause className="h-6 w-6" fill="currentColor" strokeWidth={0} />
+                ) : (
+                  <Play className="ml-0.5 h-6 w-6" fill="currentColor" />
+                )}
+              </button>
+              {mode === 'guided' && !isPlaying && currentNote && !finished && (
+                <button
+                  type="button"
+                  onClick={() => bassSynth.playNote(currentNote.midi, 0.8, 0.85, currentNote.technique)}
+                  title="Ouvir a nota alvo"
+                  aria-label="Ouvir a nota alvo"
+                  className="desk-btn flex items-center justify-center desk-muted"
+                >
+                  <Volume2 className="h-4 w-4" />
+                </button>
+              )}
+
+              <div className="order-last flex min-w-0 basis-full items-center gap-2 px-1 sm:order-none sm:flex-1 sm:basis-0 sm:px-2" aria-live="polite">
+                {validationStatus === 'correct' ? (
+                  <CheckCircle2 className="hidden h-5 w-5 shrink-0 sm:block" style={{ color: 'var(--success)' }} />
+                ) : validationStatus === 'wrong' ? (
+                  <XCircle className="hidden h-5 w-5 shrink-0 sm:block" style={{ color: 'var(--danger)' }} />
+                ) : null}
+                <span
+                  className="line-clamp-2 text-[13px] font-medium leading-snug"
+                  style={
+                    validationStatus === 'correct'
+                      ? { color: 'var(--success)' }
+                      : validationStatus === 'wrong'
+                        ? { color: 'var(--danger)' }
+                        : undefined
+                  }
+                >
+                  {finished
+                    ? `Estudo concluído! Precisão final: ${accuracy}% (${hits} acertos, ${mistakes} erros).`
+                    : feedbackMsg}
+                </span>
+              </div>
+
+              <div className="num ml-auto shrink-0 text-right leading-tight">
+                <p className="text-lg font-bold">{accuracy}%</p>
+                <p className="text-[12px] desk-muted">
+                  {hits} certas, {mistakes} erros
+                </p>
+              </div>
+            </div>
+            <div className="hidden flex-wrap items-center gap-2 sm:flex">{playbackControls}</div>
+          </div>
+        </div>
+      ) : (
+        <div className="player-dock z-30 flex flex-wrap items-center gap-3 p-3 sm:sticky sm:bottom-0">
+          <button
+            type="button"
+            onClick={() => setFreeJamPlaying((p) => !p)}
+            title={freeJamPlaying ? 'Parar bateria' : 'Tocar bateria'}
+            aria-label={freeJamPlaying ? 'Parar bateria' : 'Tocar bateria'}
+            className="play-btn"
+          >
+            {freeJamPlaying ? (
+              <Pause className="h-6 w-6" fill="currentColor" strokeWidth={0} />
+            ) : (
+              <Play className="ml-0.5 h-6 w-6" fill="currentColor" />
+            )}
+          </button>
+          <DrumLoopControl
+            enabled
+            onToggle={() => setFreeJamPlaying((p) => !p)}
+            patternId={drumPattern}
+            onChangePattern={(id) => {
+              setDrumPattern(id);
+              setFreeBpm(DRUM_PATTERNS[id].defaultBpm);
+            }}
+            volume={drumVolume}
+            onChangeVolume={handleChangeDrumVolume}
+          />
+
+          <label className="desk-card-muted flex items-center gap-1.5 px-2.5 py-1 text-xs">
+            <span className="desk-muted">BPM</span>
+            <input
+              type="number"
+              min={50}
+              max={180}
+              value={freeBpm}
+              onChange={(e) =>
+                setFreeBpm(Math.max(50, Math.min(180, Number(e.target.value) || 96)))
+              }
+              className="w-12 bg-transparent num font-semibold outline-none"
+              style={{ color: 'var(--accent)' }}
+            />
+          </label>
+
+          <div className="flex items-center gap-1.5 px-1">
+            {[0, 1, 2, 3].map((dot) => (
+              <span
+                key={dot}
+                className="h-2.5 w-2.5 rounded-full transition-transform"
+                style={{
+                  backgroundColor:
+                    freeJamPlaying && freeBeatPulse % 4 === dot
+                      ? dot === 0
+                        ? 'var(--accent)'
+                        : 'var(--success)'
+                      : 'var(--border)',
+                  transform:
+                    freeJamPlaying && freeBeatPulse % 4 === dot ? 'scale(1.2)' : 'scale(1)',
+                }}
+              />
+            ))}
+          </div>
+          <SpeedControl baseBpm={freeBpm} speed={freeSpeed} onChange={setFreeSpeed} compact />
+        </div>
+      )}
     </div>
   );
 };

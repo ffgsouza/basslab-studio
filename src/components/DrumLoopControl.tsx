@@ -23,25 +23,16 @@ export const DrumLoopControl: React.FC<DrumLoopControlProps> = ({
 }) => {
   return (
     <div
-      className={`flex flex-wrap items-center gap-1.5 rounded-md border ${
-        compact ? 'px-2 py-1' : 'px-2.5 py-1.5'
-      }`}
-      style={
-        enabled
-          ? { backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)' }
-          : { backgroundColor: 'var(--surface-2)', borderColor: 'var(--border)' }
-      }
+      className={`flex flex-wrap items-center gap-2 ${compact ? '' : 'text-[13px]'}`}
     >
       <button
         type="button"
         onClick={onToggle}
         title={enabled ? 'Desativar loop de bateria' : 'Ativar loop de bateria'}
-        className="flex items-center gap-1.5 rounded px-2 py-1 text-xs font-semibold transition-colors"
-        style={
-          enabled
-            ? { backgroundColor: 'var(--primary-action)', color: '#ffffff' }
-            : { backgroundColor: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)' }
-        }
+        aria-pressed={enabled}
+        className={`flex items-center gap-1.5 px-3 text-[13px] font-semibold ${
+          enabled ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
+        }`}
       >
         <Drum className="h-3.5 w-3.5" />
         <span>Bateria</span>
@@ -61,7 +52,7 @@ export const DrumLoopControl: React.FC<DrumLoopControlProps> = ({
       </select>
 
       {!compact && volume !== undefined && onChangeVolume && (
-        <label className="flex items-center gap-1.5 pl-1 text-[11px] desk-muted">
+        <label className="flex items-center gap-1.5 pl-1 text-[12px] desk-muted">
           <span className="hidden sm:inline">Vol</span>
           <input
             type="range"
@@ -71,7 +62,7 @@ export const DrumLoopControl: React.FC<DrumLoopControlProps> = ({
             step={0.05}
             value={volume}
             onChange={(e) => onChangeVolume(parseFloat(e.target.value))}
-            className="w-16 cursor-pointer"
+            className="w-24 cursor-pointer"
             style={{ accentColor: 'var(--primary-action)' }}
           />
         </label>

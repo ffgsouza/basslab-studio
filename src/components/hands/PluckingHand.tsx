@@ -186,8 +186,9 @@ export const PluckingHand: React.FC<PluckingHandProps> = ({
             <path
               d={`M0 ${lineY}Q168 ${lineY + bend * 2} 336 ${lineY}`}
               fill="none"
-              stroke={isTarget ? '#fbbf24' : '#d6d3d1'}
+              stroke={str.color}
               strokeWidth={Math.max(1.4, str.gaugePx * 0.8)}
+              opacity={isTarget ? 1 : 0.55}
             />
             <text x={8} y={lineY - 5} fontSize={10} fontWeight={700} fill={str.color}>
               {str.shortName}

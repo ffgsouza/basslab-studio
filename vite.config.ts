@@ -21,8 +21,8 @@ export default defineConfig({
         short_name: 'BassLab',
         description: 'Simulador e estúdio de estudo de contrabaixo elétrico de 4, 5 e 6 cordas.',
         lang: 'pt-BR',
-        theme_color: '#132c4e',
-        background_color: '#eef2f7',
+        theme_color: '#0e0f12',
+        background_color: '#0e0f12',
         display: 'standalone',
         orientation: 'any',
         icons: [

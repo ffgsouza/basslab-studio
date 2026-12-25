@@ -11,6 +11,14 @@ describe('normalizeStore', () => {
     expect(s.preferences.latencyMs).toBeNull();
   });
 
+  it('converte temas de versões antigas para os atuais', () => {
+    const themeOf = (theme: unknown) => normalizeStore({ preferences: { theme } as never }).preferences.theme;
+    expect(themeOf('claro')).toBe('estudio');
+    expect(themeOf('madeira')).toBe('luthier');
+    expect(themeOf(undefined)).toBe('estudio');
+    expect(themeOf('dia')).toBe('dia');
+  });
+
   it('descarta campos com tipo errado', () => {
     const s = normalizeStore({ lessons: [] as never, songScores: 'x' as never });
     expect(s.lessons).toEqual({});

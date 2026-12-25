@@ -214,9 +214,9 @@ const HandDrawing: React.FC<{
           cx={active.tip.x}
           cy={active.tip.y}
           r={17}
-          fill={current.ghost ? 'none' : '#fbbf24'}
+          fill={current.ghost ? 'none' : 'var(--accent)'}
           fillOpacity={0.35}
-          stroke="#fbbf24"
+          stroke="var(--accent)"
           strokeWidth={2}
           strokeDasharray={current.ghost ? '4 3' : undefined}
         />

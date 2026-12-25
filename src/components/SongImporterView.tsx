@@ -282,7 +282,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                         setCifraStyle(sample.style);
                         setCifraBpm(sample.bpm);
                       }}
-                      className="desk-btn px-2 py-0.5 text-[11px] font-medium"
+                      className="desk-btn px-2 py-0.5 text-[12px] font-medium"
                       style={{ color: 'var(--accent)' }}
                     >
                       {sample.title}
@@ -293,7 +293,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] desk-muted mb-1">Nome da Música</label>
+                  <label className="block text-[12px] desk-muted mb-1">Nome da Música</label>
                   <input
                     type="text"
                     value={cifraTitle}
@@ -302,7 +302,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] desk-muted mb-1">
+                  <label className="block text-[12px] desk-muted mb-1">
                     Estilo da Linha de Baixo Gerada
                   </label>
                   <select
@@ -322,18 +322,18 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
 
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[11px] desk-muted mb-1">BPM</label>
+                  <label className="block text-[12px] desk-muted mb-1">BPM</label>
                   <input
                     type="number"
                     min={45}
                     max={220}
                     value={cifraBpm}
                     onChange={(e) => setCifraBpm(Math.max(45, Math.min(220, Number(e.target.value) || 100)))}
-                    className="desk-input w-full px-2.5 py-1.5 font-mono text-xs"
+                    className="desk-input w-full px-2.5 py-1.5 num text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] desk-muted mb-1">Tempos / Acorde</label>
+                  <label className="block text-[12px] desk-muted mb-1">Tempos / Acorde</label>
                   <select
                     value={beatsPerChord}
                     onChange={(e) => setBeatsPerChord(Number(e.target.value))}
@@ -345,7 +345,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] desk-muted mb-1">Região do Braço</label>
+                  <label className="block text-[12px] desk-muted mb-1">Região do Braço</label>
                   <select
                     value={region}
                     onChange={(e) => setRegion(e.target.value as FretboardRegion)}
@@ -359,7 +359,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] desk-muted mb-1">
+                <label className="block text-[12px] desk-muted mb-1">
                   Cole a Cifra abaixo (suporta acordes com barra ex: D/F#, 7M, m7(b5), [Refrão] e letra)
                 </label>
                 <textarea
@@ -388,7 +388,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                         setTabBpm(s.bpm);
                         setBeatsPerColumn(s.beatsPerColumn);
                       }}
-                      className="desk-btn px-2 py-0.5 text-[11px] font-medium"
+                      className="desk-btn px-2 py-0.5 text-[12px] font-medium"
                       style={{ color: 'var(--accent)' }}
                     >
                       {s.title}
@@ -399,7 +399,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div className="sm:col-span-1">
-                  <label className="block text-[11px] desk-muted mb-1">Nome</label>
+                  <label className="block text-[12px] desk-muted mb-1">Nome</label>
                   <input
                     type="text"
                     value={tabTitle}
@@ -408,18 +408,18 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] desk-muted mb-1">BPM</label>
+                  <label className="block text-[12px] desk-muted mb-1">BPM</label>
                   <input
                     type="number"
                     min={40}
                     max={220}
                     value={tabBpm}
                     onChange={(e) => setTabBpm(Math.max(40, Math.min(220, Number(e.target.value) || 100)))}
-                    className="desk-input w-full px-2.5 py-1.5 font-mono text-xs"
+                    className="desk-input w-full px-2.5 py-1.5 num text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] desk-muted mb-1">Grade por Coluna</label>
+                  <label className="block text-[12px] desk-muted mb-1">Grade por Coluna</label>
                   <select
                     value={beatsPerColumn}
                     onChange={(e) => setBeatsPerColumn(Number(e.target.value))}
@@ -433,7 +433,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] desk-muted mb-1">
+                <label className="block text-[12px] desk-muted mb-1">
                   Cole sua Tablatura ASCII (4, 5 ou 6 cordas, aceita h, p, /, x)
                 </label>
                 <textarea
@@ -449,13 +449,13 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
           {importMode === 'file' && (
             <div className="space-y-3">
               <div className="desk-card-muted flex flex-wrap items-center justify-between gap-2 p-2.5">
-                <span className="text-[11px] desk-muted">
+                <span className="text-[12px] desk-muted">
                   Arraste um <code className="font-mono">.mid</code> do BitMidi/Wikimedia ou teste o isolamento automático agora:
                 </span>
                 <button
                   type="button"
                   onClick={handleLoadDemoMidi}
-                  className="desk-btn flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold"
+                  className="desk-btn flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-semibold"
                   style={{ color: 'var(--accent)' }}
                 >
                   <Sparkles className="h-3.5 w-3.5" />
@@ -512,7 +512,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                       </p>
                     </div>
                     <span
-                      className="rounded border px-2 py-0.5 text-[11px] font-semibold"
+                      className="rounded border px-2 py-0.5 text-[12px] font-semibold"
                       style={{
                         backgroundColor: 'var(--success-soft)',
                         borderColor: 'var(--success)',
@@ -524,7 +524,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] desk-muted mb-1">
+                    <label className="block text-[12px] desk-muted mb-1">
                       Selecione a faixa de Contrabaixo (detecção automática aplicada)
                     </label>
                     <select
@@ -547,7 +547,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
 
           {importMode === 'audio' && (
             <div className="space-y-3">
-              <div className="desk-card-muted p-2.5 text-[11px] desk-muted leading-relaxed">
+              <div className="desk-card-muted p-2.5 text-[12px] desk-muted leading-relaxed">
                 Converte um arquivo <strong>.mp3, .wav, .m4a, .ogg ou .flac</strong> diretamente no
                 navegador (sem enviar seu áudio para servidor). Funciona melhor com baixo isolado; para
                 música completa, mantenha o filtro de graves ativado.
@@ -555,7 +555,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] desk-muted mb-1">Motor de Transcrição</label>
+                  <label className="block text-[12px] desk-muted mb-1">Motor de Transcrição</label>
                   <select
                     value={audioEngine}
                     onChange={(e) => setAudioEngine(e.target.value as AudioToMidiEngine)}
@@ -567,7 +567,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] desk-muted mb-1">BPM (opcional)</label>
+                  <label className="block text-[12px] desk-muted mb-1">BPM (opcional)</label>
                   <input
                     type="number"
                     min={40}
@@ -575,7 +575,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                     value={audioBpmOverride}
                     onChange={(e) => setAudioBpmOverride(e.target.value)}
                     placeholder="Auto-detectar"
-                    className="desk-input w-full px-2.5 py-1.5 font-mono text-xs"
+                    className="desk-input w-full px-2.5 py-1.5 num text-xs"
                   />
                 </div>
               </div>
@@ -590,16 +590,16 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                 />
                 <div>
                   <span className="font-medium block">Isolar frequências graves (36–280 Hz)</span>
-                  <span className="text-[11px] desk-muted">
+                  <span className="text-[12px] desk-muted">
                     Recomendado para MP3 de banda completa (reduz guitarras e vocais).
                   </span>
                 </div>
               </label>
 
               <div>
-                <div className="flex justify-between text-[11px] mb-1">
+                <div className="flex justify-between text-[12px] mb-1">
                   <span className="desk-muted">Sensibilidade de detecção</span>
-                  <span className="font-mono" style={{ color: 'var(--accent)' }}>
+                  <span className="num" style={{ color: 'var(--accent)' }}>
                     {Math.round(audioSensitivity * 100)}%
                   </span>
                 </div>
@@ -636,7 +636,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                     ? audioProgress.stage || 'Convertendo...'
                     : 'Clique ou arraste um MP3 / WAV / M4A para converter em MIDI'}
                 </span>
-                <span className="mt-1 text-[11px] desk-muted">
+                <span className="mt-1 text-[12px] desk-muted">
                   Aceita .mp3, .wav, .m4a, .ogg, .flac, .aac — gera .MID pronto para o Simulador
                 </span>
                 <input
@@ -662,7 +662,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                       }}
                     />
                   </div>
-                  <p className="text-[11px] desk-muted font-mono">
+                  <p className="text-[12px] desk-muted num">
                     {audioProgress.pct}% — {audioProgress.stage}
                   </p>
                 </div>
@@ -686,7 +686,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h4 className="text-xs font-semibold">{audioResult.fileName}</h4>
-                      <p className="text-[11px] desk-muted font-mono">
+                      <p className="text-[12px] desk-muted num">
                         {audioResult.noteCount} notas • {audioResult.bpm} BPM •{' '}
                         {Math.round(audioResult.durationSec)}s • Motor:{' '}
                         {audioResult.engineUsed === 'basic-pitch'
@@ -704,7 +704,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                     </button>
                   </div>
                   {audioResult.fallbackReason && (
-                    <p className="text-[10.5px]" style={{ color: 'var(--warning)' }}>
+                    <p className="text-[12px]" style={{ color: 'var(--warning)' }}>
                       Aviso: IA indisponível neste dispositivo ({audioResult.fallbackReason}); usado DSP
                       Rápido automaticamente.
                     </p>

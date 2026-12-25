@@ -45,7 +45,7 @@ export const FingerPaint: React.FC<FingerProps> = ({ shape, paintId, label, acti
       <path
         d={shape.outline}
         fill={`url(#${paintId}-skin)`}
-        stroke={active ? '#fbbf24' : SKIN.line}
+        stroke={active ? 'var(--accent)' : SKIN.line}
         strokeWidth={active ? 2.5 : 1.2}
         strokeLinejoin="round"
       />
@@ -67,8 +67,8 @@ export const FingerPaint: React.FC<FingerProps> = ({ shape, paintId, label, acti
         cx={badge.x}
         cy={badge.y}
         r={9}
-        fill={active ? '#fbbf24' : '#1c1917'}
-        stroke={upcoming ? '#fbbf24' : active ? '#1c1917' : 'none'}
+        fill={active ? 'var(--accent)' : '#1c1917'}
+        stroke={upcoming ? 'var(--accent)' : active ? '#1c1917' : 'none'}
         strokeWidth={1.5}
         strokeDasharray={upcoming && !active ? '3 2' : undefined}
         opacity={active || upcoming ? 1 : 0.6}
@@ -80,7 +80,7 @@ export const FingerPaint: React.FC<FingerProps> = ({ shape, paintId, label, acti
         textAnchor="middle"
         fontSize={12}
         fontWeight={800}
-        fill={active ? '#1c1917' : '#fde68a'}
+        fill={active ? 'var(--accent-text)' : '#ffffff'}
       >
         {label}
       </text>
