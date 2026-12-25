@@ -290,6 +290,9 @@ export const App: React.FC = () => {
                 onToggleShowNoteNames={handleToggleShowNoteNames}
                 audioState={audioState}
                 octaveTolerant={store.preferences.octaveTolerant}
+                isolatedInput={store.preferences.isolatedInput}
+                onChangeIsolatedInput={(isolatedInput) => setStore((prev) => updatePreferences(prev, { isolatedInput }))}
+                latencyCalibrated={store.preferences.latencyMs !== null}
                 activeLessonMeta={activeLessonMeta}
                 onLaunchMinigame={() => setActiveTab('minigame')}
                 onOpenImporter={() => setActiveTab('importer')}
@@ -335,6 +338,8 @@ export const App: React.FC = () => {
                 tuning={tuning}
                 audioState={audioState}
                 octaveTolerant={store.preferences.octaveTolerant}
+                isolatedInput={store.preferences.isolatedInput}
+                onChangeIsolatedInput={(isolatedInput) => setStore((prev) => updatePreferences(prev, { isolatedInput }))}
                 onSelectSong={handleSelectLessonSongFromGame}
                 onBackToSimulator={() => setActiveTab('simulator')}
                 onGameFinished={handleGameFinished}

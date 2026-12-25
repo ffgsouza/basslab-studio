@@ -1,18 +1,15 @@
 import { freqToMidi, midiToNoteName } from '../music/tuning';
 import { bassSynth } from './bassSynth';
-import {
-  DEFAULT_LATENCY_SEC,
-  findPitchMatch,
-  isOnset,
-  MatchOptions,
-  OnsetEvent,
-  PitchFrame,
-} from './timing';
+import { framesBetween, PlayedNote, recentLevel, segmentNotes } from './evaluation';
+import { RecordedAudio, TakeAudioRecorder } from './recorder';
+import { DEFAULT_LATENCY_SEC, PitchFrame } from './timing';
 
 /** Tamanho da janela de análise. 4096 a 48 kHz = 85 ms, cobre dois períodos de B0. */
 export const ANALYSIS_WINDOW = 4096;
-/** Quanto histórico de pitch e de inícios de nota é mantido. */
-const HISTORY_SEC = 4;
+/** Quanto histórico de pitch é mantido. A calibração usa os últimos 7 s de uma vez. */
+const HISTORY_SEC = 12;
+/** Contexto anterior ao trecho pedido, para um corte no meio da nota não parecer um ataque. */
+const SEGMENT_CONTEXT_SEC = 1;
 
 export interface PitchResult {
   frequency: number;
@@ -207,39 +204,6 @@ export function decimateBuffer(
 /** Intervalo mínimo entre notificações de estado quando a nota não mudou (~20 Hz). */
 const EMIT_INTERVAL_MS = 50;
 
-export interface PitchMatchOptions {
-  octaveTolerant: boolean;
-  centsTolerance?: number;
-}
-
-/**
- * Checks whether a detected pitch matches the expected bass MIDI note.
- * When `octaveTolerant` is enabled (useful for laptop/tablet microphones picking up
- * 2nd harmonics on low E1/B0 strings), also accepts the matching pitch class ±1 octave for notes <= E2.
- */
-export function isPitchMatch(
-  detected: PitchResult | null,
-  targetMidi: number,
-  options: PitchMatchOptions = { octaveTolerant: true }
-): boolean {
-  if (!detected) return false;
-  const tolSemitones = (options.centsTolerance ?? 48) / 100;
-
-  if (Math.abs(detected.exactMidi - targetMidi) <= tolSemitones) {
-    return true;
-  }
-
-  if (options.octaveTolerant && targetMidi <= 40) {
-    const diffPlusOct = Math.abs(detected.exactMidi - (targetMidi + 12));
-    const diffMinusOct = Math.abs(detected.exactMidi - (targetMidi - 12));
-    if (diffPlusOct <= tolSemitones || diffMinusOct <= tolSemitones) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
 export interface AudioInputState {
   isListening: boolean;
   pitch: PitchResult | null;
@@ -268,8 +232,8 @@ export class AudioInputManager {
   private rafId: number | null = null;
   private midiHistory: PitchResult[] = [];
   private pitchFrames: PitchFrame[] = [];
-  private onsets: OnsetEvent[] = [];
-  private lastFrame: PitchFrame | null = null;
+  private recorder: TakeAudioRecorder | null = null;
+  private recordedFrames: PitchFrame[] | null = null;
   private latencySec = DEFAULT_LATENCY_SEC;
   private listeners = new Set<AudioListener>();
 
@@ -311,18 +275,37 @@ export class AudioInputManager {
     return this.latencySec;
   }
 
-  /** Primeiro quadro com a nota alvo entre from e to (relógio do AudioContext). */
-  public findMatch(targetMidi: number, from: number, to: number, opts: MatchOptions): PitchFrame | null {
-    return findPitchMatch(this.pitchFrames, targetMidi, from, to, opts);
-  }
-
   /** Quadros de altura entre from e to (relógio do AudioContext), para medir bend e vibrato. */
   public getPitchFrames(from: number, to: number): PitchFrame[] {
     return this.pitchFrames.filter((f) => f.time >= from && f.time <= to);
   }
 
-  public getOnsets(from: number, to: number): OnsetEvent[] {
-    return this.onsets.filter((o) => o.time >= from && o.time <= to);
+  /** Notas tocadas (altura estável e ataque) a partir de `from`, incluindo a que já soava ali. */
+  public getPlayedNotes(from: number): PlayedNote[] {
+    return segmentNotes(framesBetween(this.pitchFrames, from - SEGMENT_CONTEXT_SEC, Infinity)).filter(
+      (n) => n.end >= from
+    );
+  }
+
+  /** Grava o som bruto da entrada, antes dos filtros de análise. Precisa estar ouvindo. */
+  public async startRecording(): Promise<void> {
+    if (!this.ctx || !this.source) throw new Error('A entrada de áudio está desligada.');
+    const source = this.source;
+    const recorder = await TakeAudioRecorder.create(this.ctx);
+    if (this.source !== source) throw new Error('A entrada de áudio mudou. Tente de novo.');
+    this.recorder?.cancel();
+    recorder.start(source);
+    this.recorder = recorder;
+    this.recordedFrames = [];
+  }
+
+  public async stopRecording(): Promise<{ audio: RecordedAudio; frames: PitchFrame[] } | null> {
+    const recorder = this.recorder;
+    const frames = this.recordedFrames ?? [];
+    this.recorder = null;
+    this.recordedFrames = null;
+    const audio = await recorder?.stop();
+    return audio ? { audio, frames } : null;
   }
 
   public getState(): AudioInputState {
@@ -461,8 +444,6 @@ export class AudioInputManager {
     this.lastEmittedMidi = null;
     this.midiHistory = [];
     this.pitchFrames = [];
-    this.onsets = [];
-    this.lastFrame = null;
 
     this.state.isListening = false;
     this.state.pitch = null;
@@ -495,16 +476,20 @@ export class AudioInputManager {
     // Histórico com tempo: o centro da janela representa o som analisado
     const frameTime = this.ctx.currentTime - this.buffer.length / this.ctx.sampleRate / 2;
     const frame: PitchFrame | null = rawPitch
-      ? { time: frameTime, midi: rawPitch.midi, exactMidi: rawPitch.exactMidi, clarity: rawPitch.clarity }
+      ? {
+          time: frameTime,
+          midi: rawPitch.midi,
+          exactMidi: rawPitch.exactMidi,
+          clarity: rawPitch.clarity,
+          level: recentLevel(this.buffer, this.ctx.sampleRate, rawPitch.frequency),
+        }
       : null;
     if (frame) {
-      if (isOnset(this.lastFrame, frame)) this.onsets.push({ time: frame.time, midi: frame.midi });
       this.pitchFrames.push(frame);
-      this.lastFrame = frame;
+      this.recordedFrames?.push(frame);
     }
     const cutoff = frameTime - HISTORY_SEC;
     while (this.pitchFrames.length > 0 && this.pitchFrames[0].time < cutoff) this.pitchFrames.shift();
-    while (this.onsets.length > 0 && this.onsets[0].time < cutoff) this.onsets.shift();
 
     if (rawPitch) {
       this.midiHistory.push(rawPitch);

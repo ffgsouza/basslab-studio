@@ -17,7 +17,8 @@ import {
   DrumPatternId,
   recommendDrumPatternForSong,
 } from '../audio/drumMachine';
-import { AudioInputState, audioInputManager, isPitchMatch } from '../audio/pitchDetector';
+import { answers, isNewAttack, JUDGE_DELAY_SEC } from '../audio/evaluation';
+import { AudioInputState, audioInputManager } from '../audio/pitchDetector';
 import {
   BeatClock,
   gridIndicesInRange,
@@ -29,6 +30,7 @@ import { midiToNoteName, midiToShortName } from '../music/tuning';
 import { BassTuning, PlayableSong, SongNote } from '../music/types';
 import { DrumLoopControl } from './DrumLoopControl';
 import { ContextualAIButton } from './ContextualAIButton';
+import { IsolatedInputToggle } from './IsolatedInputToggle';
 import { SpeedControl } from './SpeedControl';
 
 interface BassHeroGameProps {
@@ -36,6 +38,8 @@ interface BassHeroGameProps {
   tuning: BassTuning;
   audioState: AudioInputState;
   octaveTolerant: boolean;
+  isolatedInput: boolean;
+  onChangeIsolatedInput: (value: boolean) => void;
   onSelectSong: (song: PlayableSong) => void;
   onBackToSimulator: () => void;
   onGameFinished?: (songKey: string, songTitle: string, score: number, accuracy: number) => void;
@@ -87,6 +91,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
   tuning,
   audioState,
   octaveTolerant,
+  isolatedInput,
+  onChangeIsolatedInput,
   onSelectSong,
   onBackToSimulator,
   onGameFinished,
@@ -121,7 +127,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
   const maxComboRef = useRef(0);
   const hitsRef = useRef(0);
   const missesRef = useRef(0);
-  const lastAudioHitTimeRef = useRef(0);
+  const isolatedInputRef = useRef(isolatedInput);
+  isolatedInputRef.current = isolatedInput;
 
   const speedRef = useRef(speedMultiplier);
   speedRef.current = speedMultiplier;
@@ -298,6 +305,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
     let clock: BeatClock | null = null;
     let clockStartBeat = 0;
     let scheduledUntil = 0;
+    /** Último ataque já usado: cada um acerta uma nota só. */
+    let usedAttack = audioCtx?.currentTime ?? 0;
 
     const renderFrame = (nowMs: number) => {
       const canvas = canvasRef.current;
@@ -329,6 +338,8 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
         const horizon = Math.min(songEndBeat, clock.beatAt(now + SCHEDULE_AHEAD_SEC));
         if (horizon > scheduledUntil) {
           const tsNum = song.timeSignature[0] || 4;
+          // Sem fone, guia e bateria entrariam no microfone e contariam como notas tocadas
+          const quiet = audioStateRef.current.isListening && !isolatedInputRef.current && !autoDemoRef.current;
           // Metronome clicks on integer beats (including count-in)
           if (metronomeRef.current) {
             for (const b of gridIndicesInRange(scheduledUntil, horizon, 1)) {
@@ -336,13 +347,13 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
             }
           }
           // 16th-note drum loop once music starts (beat >= 0)
-          if (drumsRef.current) {
+          if (drumsRef.current && !quiet) {
             for (const step of gridIndicesInRange(Math.max(0, scheduledUntil), horizon, 0.25)) {
               drumMachine.triggerStep(drumPatternRef.current, step, clock.timeAt(step * 0.25));
             }
           }
           // Guide synth at exact note onset
-          if (guideSynthRef.current) {
+          if (guideSynthRef.current && !quiet) {
             const beatSec = 60 / clock.bpm;
             for (const ns of states) {
               const b = ns.note.startBeat;
@@ -364,7 +375,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
 
         const missRefBeat =
           audioStateRef.current.isListening && !autoDemoRef.current
-            ? clock.beatAt(now - audioInputManager.getLatencySec())
+            ? clock.beatAt(now - audioInputManager.getLatencySec() - JUDGE_DELAY_SEC)
             : currentBeat;
 
         // Auto-Demo + Miss detection
@@ -385,33 +396,27 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
           }
         }
 
-        // Real bass audio pitch matching
-        const liveAudio = audioStateRef.current;
-        if (
-          !autoDemoRef.current &&
-          liveAudio.isListening &&
-          liveAudio.pitch &&
-          nowMs - lastAudioHitTimeRef.current > 120
-        ) {
-          // O som que o microfone ouve agora foi tocado "latência" segundos atrás
-          const micBeat = clock.beatAt(now - audioInputManager.getLatencySec());
-          for (const ns of states) {
-            if (ns.status !== 'pending') continue;
-            const deltaSec = (ns.note.startBeat - micBeat) * secPerBeat;
-            if (Math.abs(deltaSec) <= GOOD_WINDOW_SEC) {
-              if (
-                isPitchMatch(liveAudio.pitch, ns.note.midi, {
-                  octaveTolerant: octaveTolerantRef.current,
-                })
-              ) {
-                lastAudioHitTimeRef.current = nowMs;
-                setPressedLanes((prev) => ({ ...prev, [ns.note.stringIndex]: nowMs }));
-                registerHit(ns, deltaSec);
-                break;
-              }
-            } else if (deltaSec > GOOD_WINDOW_SEC) {
-              break;
+        // Áudio real: cada ataque novo, com altura estável, acerta a nota pendente mais próxima
+        if (!autoDemoRef.current && audioStateRef.current.isListening) {
+          const latency = audioInputManager.getLatencySec();
+          for (const played of audioInputManager.getPlayedNotes(now - 0.8)) {
+            if (!isNewAttack(played, usedAttack) || played.time < now - 0.8) continue;
+            let target: NoteState | null = null;
+            let targetDelta = 0;
+            for (const ns of states) {
+              const deltaSec = clock.timeAt(ns.note.startBeat) + latency - played.time;
+              if (deltaSec > GOOD_WINDOW_SEC) break;
+              if (ns.status !== 'pending' || deltaSec < -GOOD_WINDOW_SEC) continue;
+              if (target && Math.abs(deltaSec) >= Math.abs(targetDelta)) continue;
+              if (!answers(played, ns.note.midi, { octaveTolerant: octaveTolerantRef.current })) continue;
+              target = ns;
+              targetDelta = deltaSec;
             }
+            if (!target) continue;
+            usedAttack = played.time;
+            const lane = target.note.stringIndex;
+            setPressedLanes((prev) => ({ ...prev, [lane]: nowMs }));
+            registerHit(target, targetDelta);
           }
         }
 
@@ -757,6 +762,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
               onChange={setSpeedMultiplier}
               compact
             />
+            {audioState.isListening && <IsolatedInputToggle isolated={isolatedInput} onChange={onChangeIsolatedInput} />}
             <DrumLoopControl
               enabled={drumsOn}
               onToggle={() => setDrumsOn((d) => !d)}

@@ -3,54 +3,15 @@
  * 85 ms com passa-baixa em 380 Hz, então timbre (slap, pop, palheta, abafamento) e ataques sem
  * altura definida (ghost notes) ficam fora, e aqui eles não recebem nota.
  */
+import { judgePlayed, MIN_JUDGED_SEC, segmentNotes } from '../audio/evaluation';
 import { ANALYSIS_WINDOW } from '../audio/pitchDetector';
-import { findPitchMatch, judgeTiming, midiMatches, MatchOptions, PitchFrame, TimingVerdict } from '../audio/timing';
+import { MatchOptions, PitchFrame, TimingVerdict } from '../audio/timing';
 import { midiToFreq } from '../music/tuning';
 import { isGhost } from './exercise';
 import { ResolvedNote } from './types';
 
-/** Notas mais curtas que isto não enchem a janela de análise e não são avaliadas. */
-export const MIN_JUDGED_SEC = 0.11;
-/** Com menos tempo que isto da mesma altura antes, a nota nova é distinguível da anterior. */
-const SUSTAIN_GAP_SEC = 0.05;
-
 export function isJudgeable(note: ResolvedNote, secPerBeat: number): boolean {
   return !isGhost(note.art) && note.beats * secPerBeat >= MIN_JUDGED_SEC;
-}
-
-export interface NoteWindow {
-  before: number;
-  after: number;
-}
-
-/** Janela em torno do tempo esperado, encurtada em notas rápidas para não pegar a vizinha. */
-export function evaluationWindow(beats: number, secPerBeat: number): NoteWindow {
-  const dur = beats * secPerBeat;
-  return { before: Math.min(0.15, dur * 0.6), after: Math.min(0.2, dur * 0.8) };
-}
-
-/** Na troca de nota a janela mistura as duas e passa por alturas que ninguém tocou. */
-const MIN_STEADY_SEC = 0.04;
-
-/** Primeiro quadro na janela a partir do qual a altura se mantém por MIN_STEADY_SEC. */
-function findSteadyMatch(
-  frames: readonly PitchFrame[],
-  midi: number,
-  from: number,
-  to: number,
-  opts: MatchOptions
-): PitchFrame | null {
-  let start: PitchFrame | null = null;
-  let last = 0;
-  for (const f of frames) {
-    if (f.time < from) continue;
-    if (!midiMatches(f.exactMidi, midi, opts) || (start && f.time - last > SUSTAIN_GAP_SEC)) start = null;
-    if (!start && f.time > to) return null;
-    if (!start && midiMatches(f.exactMidi, midi, opts)) start = f;
-    last = f.time;
-    if (start && f.time - start.time >= MIN_STEADY_SEC) return start;
-  }
-  return null;
 }
 
 export interface NoteVerdict {
@@ -63,17 +24,13 @@ export function judgeNote(
   frames: readonly PitchFrame[],
   midi: number,
   expected: number,
+  durSec: number,
   latencySec: number,
-  window: NoteWindow,
   opts: MatchOptions
 ): NoteVerdict {
-  const center = expected + latencySec;
-  const from = center - window.before;
-  const match = findSteadyMatch(frames, midi, from, center + window.after, opts);
-  if (!match) return { heard: false, timing: null };
-  const alreadySounding = findPitchMatch(frames, midi, match.time - SUSTAIN_GAP_SEC, match.time - 1e-6, opts);
-  if (alreadySounding || match.time - from < 0.02) return { heard: true, timing: null };
-  return { heard: true, timing: judgeTiming(match.time, expected, latencySec) };
+  const { result, timing } = judgePlayed(segmentNotes(frames), { midi, expected, durSec }, latencySec, opts);
+  // Em exercícios de ligado a mesma altura pode continuar soando de propósito
+  return { heard: result === 'hit' || result === 'held', timing };
 }
 
 function median(values: readonly number[]): number {

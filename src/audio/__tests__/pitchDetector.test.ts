@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { detectPitchYIN, isPitchMatch } from '../pitchDetector';
+import { detectPitchYIN } from '../pitchDetector';
+import { midiMatches } from '../timing';
 
 function synthSine(freq: number, sampleRate: number, length: number, amp = 0.5): Float32Array {
   const buf = new Float32Array(length);
@@ -69,9 +70,9 @@ describe('Bass YIN Pitch Detector', () => {
     expect(detectedE2!.midi).toBe(40);
 
     // Target is E1 (MIDI 28)
-    expect(isPitchMatch(detectedE2, 28, { octaveTolerant: false })).toBe(false);
-    expect(isPitchMatch(detectedE2, 28, { octaveTolerant: true })).toBe(true);
+    expect(midiMatches(detectedE2!.exactMidi, 28, { octaveTolerant: false })).toBe(false);
+    expect(midiMatches(detectedE2!.exactMidi, 28, { octaveTolerant: true })).toBe(true);
     // Wrong note (F2 = 41) should still fail even with octave tolerance
-    expect(isPitchMatch(detectedE2, 29, { octaveTolerant: true })).toBe(false);
+    expect(midiMatches(detectedE2!.exactMidi, 29, { octaveTolerant: true })).toBe(false);
   });
 });

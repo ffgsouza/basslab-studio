@@ -6,7 +6,7 @@ import {
   pitchDecimationFactor,
 } from '../../audio/pitchDetector';
 import { PitchFrame } from '../../audio/timing';
-import { evaluationWindow, isJudgeable, judgeNote, measureBend, measureVibrato } from '../analysis';
+import { isJudgeable, judgeNote, measureBend, measureVibrato } from '../analysis';
 import { Articulation, ResolvedNote } from '../types';
 import { DEMO_VIBRATO_CENTS, DEMO_VIBRATO_HZ, groupIntoVoices, pitchAt, renderVoice, VoiceSegment } from '../voice';
 
@@ -103,26 +103,25 @@ describe('medição pelo microfone', () => {
   const run = (midi: number, from: number, to: number): PitchFrame[] =>
     Array.from({ length: Math.round((to - from) * 60) }, (_, i) => ({ time: from + i / 60, midi, exactMidi: midi, clarity: 0.95 }));
   const opts = { octaveTolerant: false };
-  const win = evaluationWindow(1, 0.6);
 
   it('julga o tempo descontando a latência', () => {
-    const v = judgeNote([...run(36, 0.2, 1), ...run(38, 1.18, 1.6)], 38, 1, 0.1, win, opts);
+    const v = judgeNote([...run(36, 0.2, 1), ...run(38, 1.18, 1.6)], 38, 1, 0.6, 0.1, opts);
     expect(v.heard).toBe(true);
     expect(v.timing!.offsetSec).toBeCloseTo(0.08, 1);
     expect(v.timing!.label).toBe('atrasado');
   });
 
   it('não dá veredito de tempo quando a mesma nota já soava', () => {
-    expect(judgeNote(run(36, 0.2, 1.6), 36, 1, 0.1, win, opts)).toEqual({ heard: true, timing: null });
+    expect(judgeNote(run(36, 0.2, 1.6), 36, 1, 0.6, 0.1, opts)).toEqual({ heard: true, timing: null });
   });
 
   it('não aceita a altura que aparece só de passagem na troca de nota', () => {
     const passing = [...run(36, 0.5, 1.1), ...run(38, 1.1, 1.13), ...run(39, 1.133, 1.6)];
-    expect(judgeNote(passing, 38, 1, 0.1, win, opts).heard).toBe(false);
+    expect(judgeNote(passing, 38, 1, 0.6, 0.1, opts).heard).toBe(false);
   });
 
   it('acusa nota ausente', () => {
-    expect(judgeNote(run(41, 0.2, 1.6), 36, 1, 0.1, win, opts).heard).toBe(false);
+    expect(judgeNote(run(41, 0.2, 1.6), 36, 1, 0.6, 0.1, opts).heard).toBe(false);
   });
 
   it('deixa ghost note e nota curta demais fora da avaliação', () => {

@@ -70,17 +70,20 @@ class BassSynthEngine {
     startTime: number,
     durationSec = 0.6,
     velocity = 0.85,
-    technique: NoteTechnique = 'normal'
+    technique: NoteTechnique = 'normal',
+    /** Destino próprio, para quem precisa calar o que já foi agendado. */
+    destination?: AudioNode
   ): void {
     const ctx = this.getContext();
-    if (!this.compressor) return;
+    const output = destination ?? this.compressor;
+    if (!output) return;
 
     const freq = midiToFreq(midi);
     const dur = Math.max(0.08, Math.min(4.0, durationSec));
     const amp = Math.max(0.05, Math.min(1, velocity));
 
     if (technique === 'ghost') {
-      this.triggerGhostNote(ctx, freq, startTime, amp);
+      this.triggerGhostNote(ctx, freq, startTime, amp, output);
       return;
     }
 
@@ -126,7 +129,7 @@ class BassSynthEngine {
     fundGain.connect(filter);
     harmGain.connect(filter);
     filter.connect(env);
-    env.connect(this.compressor);
+    env.connect(output);
 
     oscFund.start(startTime);
     oscHarm.start(startTime);
@@ -143,14 +146,13 @@ class BassSynthEngine {
       clickGain.gain.setValueAtTime((technique === 'slap' ? 0.35 : 0.14) * amp, startTime);
       clickGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.038);
       clickOsc.connect(clickGain);
-      clickGain.connect(this.compressor);
+      clickGain.connect(output);
       clickOsc.start(startTime);
       clickOsc.stop(startTime + 0.045);
     }
   }
 
-  private triggerGhostNote(ctx: AudioContext, freq: number, startTime: number, amp: number): void {
-    if (!this.compressor) return;
+  private triggerGhostNote(ctx: AudioContext, freq: number, startTime: number, amp: number, output: AudioNode): void {
     const osc = ctx.createOscillator();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq * 1.15, startTime);
@@ -168,7 +170,7 @@ class BassSynthEngine {
 
     osc.connect(filter);
     filter.connect(env);
-    env.connect(this.compressor);
+    env.connect(output);
     osc.start(startTime);
     osc.stop(startTime + 0.075);
   }
