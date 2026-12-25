@@ -126,7 +126,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
       {/* Panel Header */}
       <div className="desk-panel-header flex h-9 shrink-0 items-center justify-between px-3">
         <div className="flex items-center gap-1.5 text-xs font-semibold">
-          <FolderOpen className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+          <FolderOpen className="h-3.5 w-3.5 desk-muted" />
           <span>Biblioteca</span>
         </div>
         <button
@@ -142,19 +142,19 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
       {/* Filter */}
       <div className="p-2 border-b desk-border-subtle">
         <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 desk-dim" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 desk-dim" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar música, artista ou lição..."
-            className="desk-input w-full pl-8 pr-2 py-1 text-xs"
+            className="desk-input w-full pl-8 pr-2 text-xs"
           />
         </div>
       </div>
 
       {/* Scrollable Tree */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-1.5 text-xs">
+      <div className="touch-list flex-1 space-y-1.5 overflow-y-auto p-2 text-xs">
         {LEVELS.map((lvl) => {
           const items = filteredLessons.filter((l) => l.level === lvl);
           if (q && items.length === 0) return null;
@@ -174,10 +174,10 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
                   ) : (
                     <ChevronRight className="h-3.5 w-3.5 desk-dim shrink-0" />
                   )}
-                  <BookOpen className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <BookOpen className="h-3.5 w-3.5 shrink-0 desk-muted" />
                   <span className="truncate">{lvl}</span>
                 </span>
-                <span className="font-mono text-[10px] desk-muted shrink-0">
+                <span className="num text-[12px] desk-muted shrink-0">
                   {doneCount}/{items.length}
                 </span>
               </button>
@@ -235,10 +235,10 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
                 ) : (
                   <ChevronRight className="h-3.5 w-3.5 desk-dim" />
                 )}
-                <Guitar className="h-3.5 w-3.5" style={{ color: 'var(--primary-action)' }} />
+                <Guitar className="h-3.5 w-3.5 desk-muted" />
                 <span>Repertório & Riffs</span>
               </span>
-              <span className="font-mono text-[10px] desk-muted">{repertoire.length}</span>
+              <span className="num text-[12px] desk-muted">{repertoire.length}</span>
             </button>
 
             {(openGroups.repertoire || q) &&
@@ -263,7 +263,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
                         )}
                         <span className="truncate">{category}</span>
                       </span>
-                      <span className="font-mono text-[10px] desk-muted shrink-0">{items.length}</span>
+                      <span className="num text-[12px] desk-muted shrink-0">{items.length}</span>
                     </button>
 
                     {expanded && (
@@ -287,8 +287,8 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
                               }
                             >
                               <span className="w-full truncate">{item.title}</span>
-                              <span className="w-full truncate text-[10px] desk-dim">{item.artist}</span>
-                              <span className="w-full truncate text-[10px] desk-dim">
+                              <span className="w-full truncate text-[12px] desk-dim">{item.artist}</span>
+                              <span className="w-full truncate text-[12px] desk-dim">
                                 {REPERTOIRE_KIND_LABEL[item.kind]} · {item.bpm} BPM
                               </span>
                             </button>
@@ -315,10 +315,10 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
               ) : (
                 <ChevronRight className="h-3.5 w-3.5 desk-dim" />
               )}
-              <Music className="h-3.5 w-3.5" style={{ color: 'var(--primary-action)' }} />
+              <Music className="h-3.5 w-3.5 desk-muted" />
               <span>Estudos: Cifras & Tabs</span>
             </span>
-            <span className="font-mono text-[10px] desk-muted">
+            <span className="num text-[12px] desk-muted">
               {filteredCifras.length + filteredTabs.length}
             </span>
           </button>
@@ -344,7 +344,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
                     }
                   >
                     <span className="truncate">{sample.title}</span>
-                    <span className="text-[10px] desk-dim truncate">
+                    <span className="text-[12px] desk-dim truncate">
                       Cifra · {sample.artist} · {sample.bpm} BPM
                     </span>
                   </button>
@@ -372,7 +372,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
                     <FileCode2 className="h-3 w-3 shrink-0 desk-dim" />
                     <div className="min-w-0 flex-1">
                       <span className="block truncate">{sample.title}</span>
-                      <span className="block text-[10px] desk-dim truncate">
+                      <span className="block text-[12px] desk-dim truncate">
                         Tab · {sample.bpm} BPM
                       </span>
                     </div>

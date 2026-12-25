@@ -1,148 +1,157 @@
 @import "tailwindcss";
+@import "@fontsource-variable/figtree";
 
+/*
+ * Linguagem visual do BassLab Studio
+ * - Superfícies neutras em camadas (elevação por brilho, sem bordas pesadas).
+ * - As cores vivas pertencem às cordas do baixo (src/music/tuning.ts).
+ * - O destaque (--accent) marca "agora": play, nota alvo, linha de acerto, seleção ativa.
+ */
+@theme {
+  --font-sans: "Figtree Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+  --radius: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+}
+
+/* Estúdio: grafite neutro com laranja de válvula acesa (padrão) */
 :root,
-:root[data-theme="claro"] {
-  color-scheme: light;
-  --bg-canvas: #eef2f7;
-  --bg-canvas-image: none;
-  --surface: #ffffff;
-  --surface-2: #f5f7fa;
-  --surface-hover: #eaeff5;
-  --border: #d0d7e2;
-  --border-subtle: #e2e8f0;
-  --text: #1c2430;
-  --text-muted: #5a687d;
-  --text-dim: #7b889c;
-  --titlebar-bg: #132c4e;
-  --titlebar-text: #ffffff;
-  --titlebar-active-bg: #8a4208;
-  --ribbon-bg: #f7f9fc;
-  --ribbon-tab-bg: #eef2f7;
-  --accent: #1b65b8;
-  --accent-soft: #e8f1fc;
-  --accent-text: #ffffff;
-  --primary-action: #1a8f50;
-  --primary-action-hover: #147440;
-  --warning: #b45309;
-  --warning-soft: #fef3c7;
-  --danger: #c4314b;
-  --danger-soft: #fde8ec;
-  --success: #107c41;
-  --success-soft: #e6f5ec;
-  --status-bg: #ffffff;
-  --input-bg: #ffffff;
-  --scroll-thumb: #c5cedc;
-}
-
-:root[data-theme="gradiente"] {
-  color-scheme: light;
-  --bg-canvas: #e6edf7;
-  --bg-canvas-image:
-    radial-gradient(circle at 10% 8%, rgba(37, 99, 235, 0.14), transparent 45%),
-    radial-gradient(circle at 90% 18%, rgba(16, 185, 129, 0.10), transparent 42%),
-    linear-gradient(135deg, #e7eef8 0%, #eff4fb 48%, #e2ebf7 100%);
-  --surface: rgba(255, 255, 255, 0.90);
-  --surface-2: rgba(244, 248, 255, 0.86);
-  --surface-hover: rgba(226, 236, 250, 0.90);
-  --border: #cbd7ea;
-  --border-subtle: #dde6f4;
-  --text: #162032;
-  --text-muted: #4b5d78;
-  --text-dim: #70829d;
-  --titlebar-bg: linear-gradient(90deg, #0f294a 0%, #1c4477 65%, #165963 100%);
-  --titlebar-text: #ffffff;
-  --titlebar-active-bg: linear-gradient(90deg, #7c3806 0%, #a34d0d 100%);
-  --ribbon-bg: rgba(255, 255, 255, 0.88);
-  --ribbon-tab-bg: rgba(232, 240, 252, 0.92);
-  --accent: #2563eb;
-  --accent-soft: rgba(37, 99, 235, 0.12);
-  --accent-text: #ffffff;
-  --primary-action: #0f8a5f;
-  --primary-action-hover: #0c724e;
-  --warning: #b45309;
-  --warning-soft: rgba(245, 158, 11, 0.14);
-  --danger: #dc2626;
-  --danger-soft: rgba(220, 38, 38, 0.11);
-  --success: #0f8a5f;
-  --success-soft: rgba(15, 138, 95, 0.12);
-  --status-bg: rgba(255, 255, 255, 0.88);
-  --input-bg: rgba(255, 255, 255, 0.96);
-  --scroll-thumb: #b9c8df;
-}
-
-:root[data-theme="escuro"] {
+:root[data-theme="estudio"] {
   color-scheme: dark;
-  --bg-canvas: #14181f;
-  --bg-canvas-image: none;
-  --surface: #1c222b;
-  --surface-2: #222934;
-  --surface-hover: #2a3340;
-  --border: #313b4a;
-  --border-subtle: #27303d;
-  --text: #e6ebf2;
-  --text-muted: #9aa7b8;
-  --text-dim: #738296;
-  --titlebar-bg: #0f1722;
-  --titlebar-text: #f1f5f9;
-  --titlebar-active-bg: #7c3a08;
-  --ribbon-bg: #1c222b;
-  --ribbon-tab-bg: #14181f;
-  --accent: #4c9aff;
-  --accent-soft: rgba(76, 154, 255, 0.16);
-  --accent-text: #0b1220;
-  --primary-action: #22a06b;
-  --primary-action-hover: #1b8558;
-  --warning: #f59e0b;
-  --warning-soft: rgba(245, 158, 11, 0.15);
-  --danger: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.15);
-  --success: #34d399;
-  --success-soft: rgba(52, 211, 153, 0.15);
-  --status-bg: #161b22;
-  --input-bg: #131820;
-  --scroll-thumb: #394557;
+  --bg-canvas: #0e0f12;
+  --surface: #17191e;
+  --surface-2: #1f2228;
+  --surface-hover: #2a2e36;
+  --border: #30343d;
+  --border-subtle: #24272e;
+  --text: #f4f5f7;
+  --text-muted: #b0b5bf;
+  --text-dim: #8b919d;
+  --accent: #ff9142;
+  --accent-hover: #ffa666;
+  --accent-soft: rgba(255, 145, 66, 0.15);
+  --accent-text: #1d0f04;
+  --warning: #f7c948;
+  --warning-soft: rgba(247, 201, 72, 0.14);
+  --danger: #ff7b7b;
+  --danger-soft: rgba(255, 123, 123, 0.14);
+  --success: #45d99a;
+  --success-soft: rgba(69, 217, 154, 0.14);
+  --input-bg: #0e0f12;
+  --scroll-thumb: #3b404b;
+  --shadow-dock: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --neck-top: #2a211d;
+  --neck-bottom: #1a1412;
 }
 
-:root[data-theme="madeira"] {
+/* Palco: noite azul com luz rosa */
+:root[data-theme="palco"] {
+  color-scheme: dark;
+  --bg-canvas: #0c0f1e;
+  --surface: #151a2e;
+  --surface-2: #1d233c;
+  --surface-hover: #29304f;
+  --border: #313a5c;
+  --border-subtle: #232a46;
+  --text: #f2f4ff;
+  --text-muted: #b1b8d6;
+  --text-dim: #8d95b8;
+  --accent: #ff77ae;
+  --accent-hover: #ff93c0;
+  --accent-soft: rgba(255, 119, 174, 0.16);
+  --accent-text: #2a0515;
+  --warning: #f7c948;
+  --warning-soft: rgba(247, 201, 72, 0.14);
+  --danger: #ff8080;
+  --danger-soft: rgba(255, 128, 128, 0.15);
+  --success: #4fdca6;
+  --success-soft: rgba(79, 220, 166, 0.14);
+  --input-bg: #0c0f1e;
+  --scroll-thumb: #3b4570;
+  --shadow-dock: 0 12px 32px rgba(3, 5, 16, 0.6);
+  --neck-top: #232038;
+  --neck-bottom: #151326;
+}
+
+/* Luthier: jacarandá com verde "surf" de baixo antigo */
+:root[data-theme="luthier"] {
+  color-scheme: dark;
+  --bg-canvas: #16100d;
+  --surface: #211915;
+  --surface-2: #2c221d;
+  --surface-hover: #3a2d26;
+  --border: #45372f;
+  --border-subtle: #33281f;
+  --text: #f8f1ea;
+  --text-muted: #c9b9ab;
+  --text-dim: #a39182;
+  --accent: #8fdcc2;
+  --accent-hover: #aae7d3;
+  --accent-soft: rgba(143, 220, 194, 0.15);
+  --accent-text: #06221a;
+  --warning: #f2c14e;
+  --warning-soft: rgba(242, 193, 78, 0.14);
+  --danger: #ff8a7a;
+  --danger-soft: rgba(255, 138, 122, 0.15);
+  --success: #a5d86a;
+  --success-soft: rgba(165, 216, 106, 0.14);
+  --input-bg: #16100d;
+  --scroll-thumb: #574539;
+  --shadow-dock: 0 12px 32px rgba(8, 4, 2, 0.6);
+  --neck-top: #43291c;
+  --neck-bottom: #2a1810;
+}
+
+/* Dia: claro, para sala iluminada ou uso ao ar livre */
+:root[data-theme="dia"] {
   color-scheme: light;
-  --bg-canvas: #f3ede4;
-  --bg-canvas-image: linear-gradient(180deg, #f5efe6 0%, #ede4d7 100%);
-  --surface: #fcfaf6;
-  --surface-2: #f4eee4;
-  --surface-hover: #ebe2d4;
-  --border: #d9cbb8;
-  --border-subtle: #e7ddd0;
-  --text: #2c2118;
-  --text-muted: #6c5947;
-  --text-dim: #8c7864;
-  --titlebar-bg: #3b2416;
-  --titlebar-text: #fdf8f2;
-  --titlebar-active-bg: #8f470c;
-  --ribbon-bg: #faf6ef;
-  --ribbon-tab-bg: #efe7da;
-  --accent: #9c4a1a;
-  --accent-soft: rgba(156, 74, 26, 0.12);
+  --bg-canvas: #eceef1;
+  --surface: #ffffff;
+  --surface-2: #f2f4f6;
+  --surface-hover: #e4e7eb;
+  --border: #d3d8de;
+  --border-subtle: #e4e7eb;
+  --text: #15181d;
+  --text-muted: #4b535f;
+  --text-dim: #656d79;
+  --accent: #b93c08;
+  --accent-hover: #9c3206;
+  --accent-soft: #fdebe1;
   --accent-text: #ffffff;
-  --primary-action: #1c7c54;
-  --primary-action-hover: #156242;
-  --warning: #b45309;
-  --warning-soft: rgba(180, 83, 9, 0.13);
-  --danger: #b91c1c;
-  --danger-soft: rgba(185, 28, 28, 0.11);
-  --success: #157347;
-  --success-soft: rgba(21, 115, 71, 0.12);
-  --status-bg: #faf6ef;
+  --warning: #8a5300;
+  --warning-soft: #fdf1d3;
+  --danger: #bb2538;
+  --danger-soft: #fde8ea;
+  --success: #0c6e47;
+  --success-soft: #dff4e9;
   --input-bg: #ffffff;
-  --scroll-thumb: #cab9a3;
+  --scroll-thumb: #bcc3cc;
+  --shadow-dock: 0 10px 28px rgba(21, 24, 29, 0.18);
+  --neck-top: #3a2a22;
+  --neck-bottom: #241a15;
+}
+
+:root {
+  /* Nomes usados nos componentes para a ação principal */
+  --primary-action: var(--accent);
+  --primary-action-hover: var(--accent-hover);
 }
 
 @layer base {
   body {
     background-color: var(--bg-canvas);
-    background-image: var(--bg-canvas-image);
     color: var(--text);
-    font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h2,
+  h3 {
+    letter-spacing: -0.012em;
+    text-wrap: balance;
   }
 
   button:not(:disabled),
@@ -150,43 +159,52 @@
   [role="button"] {
     cursor: pointer;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Números que mudam ao vivo (BPM, casas, pontos) sem dançar na tela */
+.num {
+  font-variant-numeric: tabular-nums;
 }
 
 .desk-shell {
   background-color: var(--bg-canvas);
-  background-image: var(--bg-canvas-image);
   color: var(--text);
 }
 
 .desk-surface {
   background-color: var(--surface);
-  border-color: var(--border);
-  color: var(--text);
-}
-
-.desk-surface-2 {
-  background-color: var(--surface-2);
-  border-color: var(--border);
+  border-color: var(--border-subtle);
   color: var(--text);
 }
 
 .desk-card {
   background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 16px;
   color: var(--text);
 }
 
 .desk-card-muted {
   background-color: var(--surface-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
+  border-radius: 12px;
+  color: var(--text);
+}
+
+/* Etiqueta pequena dentro de cartões */
+.desk-chip {
+  display: inline-block;
+  background-color: var(--surface-2);
+  border-radius: 999px;
   color: var(--text);
 }
 
 .desk-panel-header {
-  background-color: var(--surface-2);
-  border-bottom: 1px solid var(--border);
+  min-height: 52px;
+  border-bottom: 1px solid var(--border-subtle);
   color: var(--text);
 }
 
@@ -194,7 +212,8 @@
   background-color: var(--input-bg);
   border: 1px solid var(--border);
   color: var(--text);
-  border-radius: 5px;
+  border-radius: 10px;
+  min-height: 36px;
 }
 
 .desk-input:focus {
@@ -202,16 +221,46 @@
   border-color: var(--accent);
 }
 
+/* Botões em pílula. Altura mínima pensada para o dedo no tablet. */
+.desk-btn,
+.desk-btn-primary,
+.desk-btn-accent,
+.desk-btn-soft-accent {
+  min-height: 36px;
+  min-width: 36px;
+  border: 0;
+  border-radius: 999px;
+  transition: background-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.desk-btn:active:not(:disabled),
+.desk-btn-primary:active:not(:disabled),
+.desk-btn-accent:active:not(:disabled),
+.desk-btn-soft-accent:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Botão só com ícone: centraliza mesmo sem flex */
+.desk-btn > svg:only-child {
+  margin-inline: auto;
+}
+
 .desk-btn {
-  background-color: var(--surface);
-  border: 1px solid var(--border);
+  background-color: var(--surface-2);
   color: var(--text);
-  border-radius: 5px;
-  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.desk-card-muted .desk-btn {
+  background-color: var(--surface-hover);
+}
+
+.desk-btn.desk-muted {
+  color: var(--text-muted);
 }
 
 .desk-btn:hover:not(:disabled) {
   background-color: var(--surface-hover);
+  color: var(--text);
 }
 
 .desk-hover:hover {
@@ -219,34 +268,75 @@
 }
 
 .desk-btn-primary {
-  background-color: var(--primary-action);
-  border: 1px solid transparent;
-  color: #ffffff;
-  border-radius: 5px;
-  transition: background-color 120ms ease;
+  background-color: var(--accent);
+  color: var(--accent-text);
 }
 
 .desk-btn-primary:hover:not(:disabled) {
-  background-color: var(--primary-action-hover);
+  background-color: var(--accent-hover);
 }
 
+/* Opção escolhida em um grupo: pílula clara, para não disputar com o play */
 .desk-btn-accent {
-  background-color: var(--accent);
-  border: 1px solid transparent;
-  color: var(--accent-text);
-  border-radius: 5px;
-  transition: opacity 120ms ease;
+  background-color: var(--text);
+  color: var(--bg-canvas);
 }
 
-.desk-btn-accent:hover:not(:disabled) {
-  opacity: 0.92;
-}
-
+/* Recurso ligado (loop, metrônomo, som guia) */
 .desk-btn-soft-accent {
   background-color: var(--accent-soft);
-  border: 1px solid var(--accent);
+  color: var(--text);
+}
+
+.desk-btn-soft-accent svg {
   color: var(--accent);
-  border-radius: 5px;
+}
+
+.desk-segment {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background-color: var(--surface-2);
+}
+
+.desk-segment > button {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.desk-segment > button[aria-pressed="true"] {
+  background-color: var(--text);
+  color: var(--bg-canvas);
+}
+
+@media (max-width: 480px) {
+  .desk-segment > button {
+    padding: 0 10px;
+  }
+}
+
+@media (pointer: coarse) {
+  .desk-btn,
+  .desk-btn-primary,
+  .desk-btn-accent,
+  .desk-btn-soft-accent,
+  .desk-input,
+  .desk-segment > button {
+    min-height: 40px;
+  }
+  .desk-btn,
+  .desk-btn-soft-accent {
+    min-width: 40px;
+  }
+  .touch-list button {
+    min-height: 38px;
+  }
 }
 
 .desk-muted {
@@ -265,50 +355,107 @@
   border-color: var(--border-subtle);
 }
 
-.desk-tab-strip {
-  background-color: var(--ribbon-tab-bg);
-  border-bottom: 1px solid var(--border);
+/* Botão redondo de reproduzir */
+.play-btn {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background-color: var(--accent);
+  color: var(--accent-text);
+  transition: background-color 140ms ease, transform 140ms ease;
 }
 
-.desk-ribbon-body {
-  background-color: var(--ribbon-bg);
-  border-bottom: 1px solid var(--border);
+.play-btn:hover {
+  background-color: var(--accent-hover);
 }
 
-/* TSCC-style vertical ribbon button */
-.ribbon-btn {
-  display: inline-flex;
+.play-btn:active {
+  transform: scale(0.95);
+}
+
+/* Barra do player, sempre à mão no rodapé da área de estudo */
+.player-dock {
+  background-color: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow-dock);
+}
+
+.player-dock .desk-btn {
+  background-color: var(--surface-hover);
+}
+
+.player-dock .desk-card-muted {
+  background-color: transparent;
+}
+
+/* Navegação principal: trilho lateral no tablet/desktop, barra inferior no celular */
+.nav-item {
+  display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-width: 68px;
-  padding: 5px 10px;
-  border-radius: 5px;
-  border: 1px solid transparent;
-  background: transparent;
+  gap: 5px;
+  min-height: 60px;
+  border-radius: 14px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.nav-item:hover {
   color: var(--text);
-  font-size: 11px;
-  line-height: 1.15;
-  transition: background-color 120ms ease, border-color 120ms ease;
-  cursor: pointer;
 }
 
-.ribbon-btn:hover:not(:disabled) {
-  background-color: var(--surface-hover);
-  border-color: var(--border);
+.nav-item[aria-current="page"] {
+  background-color: var(--surface-2);
+  color: var(--text);
+  font-weight: 650;
 }
 
-.ribbon-btn.active {
-  background-color: var(--accent-soft);
-  border-color: var(--accent);
+.nav-item[aria-current="page"] svg {
   color: var(--accent);
-  font-weight: 600;
 }
 
-.ribbon-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+/* Controles deslizantes com alvo de toque confortável */
+input[type="range"] {
+  appearance: none;
+  height: 28px;
+  background: transparent;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--border);
+}
+
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 4px;
+  background: var(--border);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  border-radius: 999px;
+  background: var(--text);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--text);
 }
 
 /* Vertical panel resizer */
@@ -335,11 +482,21 @@
   100% { transform: translateY(0px); }
 }
 
-.animate-pluck {
+.animate-string-pluck {
   animation: stringPluck 0.22s ease-out;
 }
 
-/* Clean desktop scrollbars */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Barras de rolagem discretas */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
