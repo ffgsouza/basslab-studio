@@ -31,6 +31,12 @@ class BassSynthEngine {
     return this.ctx;
   }
 
+  /** Entrada do barramento do app: quem conecta aqui respeita volume, mudo e compressor. */
+  public getInputNode(): AudioNode {
+    const ctx = this.getContext();
+    return this.compressor ?? ctx.destination;
+  }
+
   public setMuted(muted: boolean): void {
     this.muted = muted;
     if (this.ctx && this.masterGain) {

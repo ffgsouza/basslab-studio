@@ -316,6 +316,11 @@ export class AudioInputManager {
     return findPitchMatch(this.pitchFrames, targetMidi, from, to, opts);
   }
 
+  /** Quadros de altura entre from e to (relógio do AudioContext), para medir bend e vibrato. */
+  public getPitchFrames(from: number, to: number): PitchFrame[] {
+    return this.pitchFrames.filter((f) => f.time >= from && f.time <= to);
+  }
+
   public getOnsets(from: number, to: number): OnsetEvent[] {
     return this.onsets.filter((o) => o.time >= from && o.time <= to);
   }
