@@ -19,7 +19,8 @@ import {
 import { gameSfx } from '../../games/gameSfx';
 import { midiToNoteName, midiToShortName } from '../../music/tuning';
 import { Fretboard } from '../Fretboard';
-import { GamePhase, GameShell, MinigameProps } from './GameShell';
+import { GamePhase, GameShell, MinigameProps, stageHeightClass } from './GameShell';
+import { CANVAS_FONT, getStageColors, STAGE_BACKGROUND, STAGE_DANGER, STAGE_SUCCESS } from '../stage';
 import { useGameLoop } from './useGameLoop';
 
 /** Etapa da rodada: o app toca, o jogador repete, ou pausa curta para mostrar o resultado. */
@@ -56,7 +57,7 @@ export const EchoGame: React.FC<MinigameProps> = ({
   const clockRef = useRef(0);
   const playedRef = useRef(0);
   const afterFeedbackRef = useRef<'replay' | 'grow'>('replay');
-  const messageRef = useRef({ text: '', color: '#e7e5e4' });
+  const messageRef = useRef({ text: '', color: '#ffffff' });
   const pulseRef = useRef<{ index: number; color: string; age: number } | null>(null);
 
   const [levelId, setLevelId] = useState(ECHO_LEVELS[0].id);
@@ -85,7 +86,7 @@ export const EchoGame: React.FC<MinigameProps> = ({
   };
 
   const beginListen = () => {
-    messageRef.current = { text: 'Ouça a frase', color: '#fbbf24' };
+    messageRef.current = { text: 'Ouça a frase', color: getStageColors().accent };
     enterTurn('listen');
   };
 
@@ -119,21 +120,21 @@ export const EchoGame: React.FC<MinigameProps> = ({
   const applyAnswer = (g: EchoState, answer: EchoAnswer, played: number | null) => {
     if (answer.type === 'idle') return;
     if (answer.type === 'advance') {
-      pulseRef.current = { index: g.position - 1, color: '#34d399', age: 0 };
+      pulseRef.current = { index: g.position - 1, color: STAGE_SUCCESS, age: 0 };
       clockRef.current = 0;
       syncHud(g);
       return;
     }
     if (answer.type === 'complete') {
       gameSfx.success();
-      messageRef.current = { text: `Certo! +${answer.points}`, color: '#34d399' };
+      messageRef.current = { text: `Certo! +${answer.points}`, color: STAGE_SUCCESS };
       afterFeedbackRef.current = 'grow';
     } else {
       gameSfx.fail();
-      const expected = `${midiToNoteName(answer.expected.midi)} (corda ${tuning.strings[answer.expected.stringIndex].shortName}, casa ${answer.expected.fret})`;
+      const expected = `${midiToNoteName(answer.expected.midi)} (corda ${tuning.strings[answer.expected.stringIndex].name}, casa ${answer.expected.fret})`;
       messageRef.current = {
         text: played === null ? `Tempo esgotado. Era ${expected}` : `Você tocou ${midiToNoteName(played)}. Era ${expected}`,
-        color: '#fb7185',
+        color: STAGE_DANGER,
       };
       setLit(answer.expected);
       afterFeedbackRef.current = 'replay';
@@ -162,7 +163,7 @@ export const EchoGame: React.FC<MinigameProps> = ({
       if (idx < g.phrase.length && clockRef.current >= startDelay + idx * noteSec) {
         const note = g.phrase[idx];
         bassSynth.playNote(note.midi, noteSec * 0.8, 0.9);
-        pulseRef.current = { index: idx, color: '#fbbf24', age: 0 };
+        pulseRef.current = { index: idx, color: getStageColors().accent, age: 0 };
         setLit(g.level.showPhrase || idx === 0 ? note : null);
         playedRef.current++;
       } else if (
@@ -170,7 +171,7 @@ export const EchoGame: React.FC<MinigameProps> = ({
         clockRef.current >= startDelay + g.phrase.length * noteSec + TAIL_SEC + audioInputManager.getLatencySec()
       ) {
         inputRef.current?.arm();
-        messageRef.current = { text: 'Sua vez: repita', color: '#38bdf8' };
+        messageRef.current = { text: 'Sua vez: repita', color: '#ffffff' };
         setLit(g.level.showPhrase ? null : g.phrase[0]);
         enterTurn('repeat');
       }
@@ -195,7 +196,7 @@ export const EchoGame: React.FC<MinigameProps> = ({
     const g = gameRef.current;
     if (g && phase === 'playing') step(g, dt);
 
-    ctx.fillStyle = '#0c0a09';
+    ctx.fillStyle = STAGE_BACKGROUND;
     ctx.fillRect(0, 0, w, h);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -207,7 +208,7 @@ export const EchoGame: React.FC<MinigameProps> = ({
 
     ctx.fillStyle = messageRef.current.color;
     const fontPx = Math.max(15, Math.min(24, w / 32));
-    ctx.font = `800 ${fontPx}px system-ui, sans-serif`;
+    ctx.font = `800 ${fontPx}px ${CANVAS_FONT}`;
     ctx.fillText(messageRef.current.text, w / 2, 34, w - 24);
 
     // Uma bolha por nota da frase, em linhas de até 8
@@ -223,7 +224,7 @@ export const EchoGame: React.FC<MinigameProps> = ({
       const done = current === 'repeat' && i < g.position;
       const revealed = done || i === 0 || g.level.showPhrase || (current === 'feedback' && afterFeedbackRef.current === 'grow');
       const pulsing = pulse && pulse.index === i && pulse.age < 0.45;
-      const color = done ? '#34d399' : pulsing ? pulse.color : '#44403c';
+      const color = done ? STAGE_SUCCESS : pulsing ? pulse.color : '#2a2e36';
       if (pulsing) {
         ctx.beginPath();
         ctx.arc(x, y, r + 14 * (pulse.age / 0.45), 0, Math.PI * 2);
@@ -238,20 +239,20 @@ export const EchoGame: React.FC<MinigameProps> = ({
       ctx.fillStyle = color;
       ctx.fill();
       if (current === 'repeat' && i === g.position) {
-        ctx.strokeStyle = '#38bdf8';
+        ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 4;
         ctx.stroke();
       }
-      ctx.fillStyle = done || pulsing ? '#0c0a09' : '#fafaf9';
-      ctx.font = `900 ${Math.round(r * 0.75)}px ui-monospace, monospace`;
+      ctx.fillStyle = done || pulsing ? STAGE_BACKGROUND : '#ffffff';
+      ctx.font = `900 ${Math.round(r * 0.75)}px ${CANVAS_FONT}`;
       ctx.fillText(revealed ? midiToShortName(note.midi) : '?', x, y + 1);
     });
 
     if (current === 'repeat') {
       const left = Math.max(0, 1 - clockRef.current / ECHO_NOTE_TIMEOUT_SEC);
-      ctx.fillStyle = '#292524';
+      ctx.fillStyle = '#24272e';
       ctx.fillRect(16, h - 18, w - 32, 6);
-      ctx.fillStyle = left < 0.3 ? '#fb7185' : '#38bdf8';
+      ctx.fillStyle = left < 0.3 ? STAGE_DANGER : '#ffffff';
       ctx.fillRect(16, h - 18, (w - 32) * left, 6);
     }
   });
@@ -286,8 +287,8 @@ export const EchoGame: React.FC<MinigameProps> = ({
       audioState={audioState}
       bestScore={scores[scoreKey]?.bestScore}
       hud={[
-        { label: 'Pontos', value: String(hud.score), color: '#fbbf24' },
-        { label: 'Notas na frase', value: String(hud.length), color: '#38bdf8' },
+        { label: 'Pontos', value: String(hud.score) },
+        { label: 'Notas na frase', value: String(hud.length) },
       ]}
       lives={{ left: hud.lives, total: ECHO_LIVES }}
       howTo={[
@@ -318,7 +319,7 @@ export const EchoGame: React.FC<MinigameProps> = ({
         />
       }
     >
-      <canvas ref={canvasRef} className="block h-[min(44vh,360px)] min-h-[340px] w-full" />
+      <canvas ref={canvasRef} className={`block w-full ${stageHeightClass(phase, true)}`} />
     </GameShell>
   );
 };

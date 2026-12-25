@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Ear, Gamepad2, Music, Rocket } from 'lucide-react';
 import { EchoGame } from './EchoGame';
 import { MinigameProps } from './GameShell';
 import { InvadersGame } from './InvadersGame';
@@ -7,11 +6,11 @@ import { PitchFlightGame } from './PitchFlightGame';
 
 type MinigameId = 'hero' | 'invaders' | 'echo' | 'flight';
 
-const GAMES: Array<{ id: MinigameId; label: string; trains: string; icon: typeof Music }> = [
-  { id: 'hero', label: 'Bass Hero', trains: 'Tocar a música', icon: Music },
-  { id: 'invaders', label: 'Invasores do braço', trains: 'Notas no braço', icon: Gamepad2 },
-  { id: 'echo', label: 'Eco', trains: 'Ouvido e memória', icon: Ear },
-  { id: 'flight', label: 'Voo do pitch', trains: 'Afinação, slide e bend', icon: Rocket },
+const GAMES: Array<{ id: MinigameId; label: string }> = [
+  { id: 'hero', label: 'Bass Hero' },
+  { id: 'invaders', label: 'Invasores do braço' },
+  { id: 'echo', label: 'Eco' },
+  { id: 'flight', label: 'Voo do pitch' },
 ];
 
 interface MinigameHubProps extends MinigameProps {
@@ -33,24 +32,14 @@ export const MinigameHub: React.FC<MinigameHubProps> = ({ songId, hero, ...game 
   const key = game.tuning.id;
   return (
     <div className="space-y-3">
-      <div role="group" aria-label="Escolher minigame" className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        {GAMES.map(({ id, label, trains, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={selected === id}
-            onClick={() => setSelected(id)}
-            className={`flex min-h-12 items-center gap-2.5 px-3 py-2 text-left ${
-              selected === id ? 'desk-btn-soft-accent' : 'desk-btn'
-            }`}
-          >
-            <Icon className="h-5 w-5 shrink-0" />
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold leading-tight">{label}</span>
-              <span className="block text-[11px] desk-muted">{trains}</span>
-            </span>
-          </button>
-        ))}
+      <div className="overflow-x-auto">
+        <div role="group" aria-label="Escolher minigame" className="desk-segment">
+          {GAMES.map(({ id, label }) => (
+            <button key={id} type="button" aria-pressed={selected === id} onClick={() => setSelected(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {selected === 'hero' && hero}

@@ -3,6 +3,7 @@ import { Heart, Mic, MicOff, Pause, Play, RotateCcw, Trophy } from 'lucide-react
 import { AudioInputState, audioInputManager } from '../../audio/pitchDetector';
 import { SongHighScore } from '../../curriculum/progressStore';
 import { BassTuning } from '../../music/types';
+import { STAGE_DANGER } from '../stage';
 
 /** Props comuns a todos os minigames que não usam a música carregada. */
 export interface MinigameProps {
@@ -20,7 +21,8 @@ export type GamePhase = 'ready' | 'playing' | 'paused' | 'over';
 export interface HudStat {
   label: string;
   value: string;
-  color: string;
+  /** Destaca valor crítico, como energia baixa. */
+  warn?: boolean;
 }
 
 interface GameShellProps {
@@ -45,7 +47,16 @@ interface GameShellProps {
   footer?: React.ReactNode;
 }
 
-const HUD_BOX = 'rounded-xl border border-stone-800 bg-stone-950/85 px-3 py-1.5';
+/**
+ * Altura do canvas. `withFretboard` deixa espaço para o braço inteiro na tela do tablet;
+ * antes e depois da partida o palco fica alto o bastante para o cartão de início e resultado.
+ */
+export function stageHeightClass(phase: GamePhase, withFretboard: boolean): string {
+  if (phase === 'ready' || phase === 'over') return 'h-[clamp(360px,calc(100dvh-330px),560px)]';
+  return withFretboard ? 'h-[clamp(230px,calc(100dvh-590px),460px)]' : 'h-[clamp(340px,calc(100dvh-310px),620px)]';
+}
+
+const HUD_BOX = 'rounded-lg px-2.5 py-1';
 
 export const GameShell: React.FC<GameShellProps> = ({
   name,
@@ -162,20 +173,20 @@ export const GameShell: React.FC<GameShellProps> = ({
         </div>
       </div>
 
-      <div className="relative overflow-hidden rounded-md border desk-border bg-stone-950 shadow-md">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-800 p-2">
+      <div className="relative overflow-hidden rounded-2xl bg-[#0a0b0e]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-2">
           <div className="flex flex-wrap items-center gap-2">
             {hud.map((s) => (
               <div key={s.label} className={HUD_BOX}>
-                <span className="block text-[10px] uppercase text-stone-400">{s.label}</span>
-                <span className="font-mono text-lg font-black leading-tight" style={{ color: s.color }}>
+                <span className="block text-[12px] text-stone-400">{s.label}</span>
+                <span className="num text-xl font-bold leading-tight" style={{ color: s.warn ? STAGE_DANGER : '#ffffff' }}>
                   {s.value}
                 </span>
               </div>
             ))}
             {lives && (
               <div className={HUD_BOX} role="img" aria-label={`${lives.left} de ${lives.total} vidas`}>
-                <span className="block text-[10px] uppercase text-stone-400">Vidas</span>
+                <span className="block text-[12px] text-stone-400">Vidas</span>
                 <span className="flex h-[22px] items-center gap-1">
                   {Array.from({ length: lives.total }, (_, i) => (
                     <Heart
@@ -187,8 +198,8 @@ export const GameShell: React.FC<GameShellProps> = ({
               </div>
             )}
           </div>
-          <div className={`${HUD_BOX} text-right`}>
-            <span className="flex items-center justify-end gap-1 text-[10px] uppercase text-stone-400">
+          <div className={`${HUD_BOX} hidden text-right sm:block`}>
+            <span className="flex items-center justify-end gap-1 text-[12px] text-stone-400">
               {audioState.isListening ? (
                 <Mic className="h-3 w-3 text-emerald-400" />
               ) : (
@@ -196,7 +207,7 @@ export const GameShell: React.FC<GameShellProps> = ({
               )}
               {audioState.isListening ? 'Baixo real ativo' : 'Toque na tela'}
             </span>
-            <span className="font-mono text-sm font-bold text-stone-100">
+            <span className="num text-sm font-bold text-stone-100">
               {audioState.pitch
                 ? `${audioState.pitch.noteName} ${audioState.pitch.cents >= 0 ? '+' : ''}${audioState.pitch.cents}c`
                 : '---'}
@@ -222,7 +233,7 @@ export const GameShell: React.FC<GameShellProps> = ({
 
           {(phase === 'ready' || phase === 'over') && (
             <div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-black/70 p-3">
-              <div className="desk-card m-auto w-full max-w-lg p-5 text-center shadow-2xl">
+              <div className="desk-card m-auto w-full max-w-lg p-5 text-center">
                 {phase === 'ready' ? (
                   <>
                     <h3 className="text-lg font-bold">{name}</h3>
@@ -242,7 +253,7 @@ export const GameShell: React.FC<GameShellProps> = ({
                     <Trophy className="mx-auto mb-1 h-9 w-9" style={{ color: 'var(--accent)' }} />
                     <h3 className="text-lg font-bold">{result.title}</h3>
                     <p className="desk-muted mt-1 text-xs">{result.detail}</p>
-                    <div className="desk-card-muted my-3 grid grid-cols-3 gap-2 p-3 font-mono text-xs">
+                    <div className="desk-card-muted my-3 grid grid-cols-3 gap-2 p-3 num text-xs">
                       <div>
                         <span className="block desk-dim">Pontos</span>
                         <span className="text-base font-bold" style={{ color: 'var(--accent)' }}>

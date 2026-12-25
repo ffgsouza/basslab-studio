@@ -376,7 +376,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
             }
           }}
           title={`Ir para ${p.symbol}`}
-          className="inline-block rounded px-1.5 py-0.5 font-mono font-bold transition-all cursor-pointer"
+          className="inline-block rounded px-1.5 py-0.5 num font-bold transition-all cursor-pointer"
           style={
             isCurrentChord
               ? { backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }
@@ -398,7 +398,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
         <div>
           <div className="flex items-center gap-2">
             <span
-              className="rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
+              className="rounded px-2 py-0.5 text-[12px] font-semibold"
               style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
             >
               Player ao Vivo
@@ -407,14 +407,14 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
               {song.title}
             </h3>
           </div>
-          <p className="text-[11px] desk-muted mt-0.5">
+          <p className="text-[12px] desk-muted mt-0.5">
             Escute a harmonia + linha de baixo e acompanhe a rolagem automática em tempo real ({tuning.shortLabel})
           </p>
         </div>
 
         <div className="flex items-center gap-1.5">
           {hasCifraLines && (
-            <div className="desk-card-muted flex items-center p-0.5 text-[11px]">
+            <div className="desk-card-muted flex items-center p-0.5 text-[12px]">
               <button
                 type="button"
                 onClick={() => setFontScale((f) => (f === 'lg' ? 'md' : 'sm'))}
@@ -569,7 +569,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
             <button
               type="button"
               onClick={() => setFileViewMode('chords')}
-              className={`rounded px-2 py-1 text-[11px] font-medium ${
+              className={`rounded px-2 py-1 text-[12px] font-medium ${
                 fileViewMode === 'chords' ? 'desk-btn-accent font-semibold' : 'desk-muted'
               }`}
             >
@@ -578,7 +578,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
             <button
               type="button"
               onClick={() => setFileViewMode('notes')}
-              className={`rounded px-2 py-1 text-[11px] font-medium ${
+              className={`rounded px-2 py-1 text-[12px] font-medium ${
                 fileViewMode === 'notes' ? 'desk-btn-accent font-semibold' : 'desk-muted'
               }`}
             >
@@ -594,15 +594,15 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
           <div className="flex items-center gap-3">
             {currentChord && (
               <div className="flex items-center gap-2">
-                <span className="text-[11px] uppercase desk-muted">Acorde:</span>
+                <span className="text-[12px] desk-muted">Acorde:</span>
                 <span
-                  className="rounded px-2 py-0.5 font-mono text-sm font-bold"
+                  className="rounded px-2 py-0.5 num text-sm font-bold"
                   style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-text)' }}
                 >
                   {currentChord.symbol}
                 </span>
                 {nextChord && (
-                  <span className="text-xs font-mono desk-dim">
+                  <span className="text-xs num desk-dim">
                     → {nextChord.symbol}
                   </span>
                 )}
@@ -630,7 +630,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
           </div>
 
           {currentNote && (
-            <span className="font-mono text-xs font-semibold" style={{ color: 'var(--accent)' }}>
+            <span className="num text-xs font-semibold" style={{ color: 'var(--accent)' }}>
               Baixo: {midiToPtNoteName(currentNote.midi)} • Corda{' '}
               {tuning.strings[currentNote.stringIndex]?.shortName} • Casa {currentNote.fret} • Dedo{' '}
               {currentNote.finger === 0 ? '0' : currentNote.finger}
@@ -691,7 +691,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
                 return (
                   <div key={line.id} className="pt-2 first:pt-0">
                     <span
-                      className="desk-card inline-block px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider"
+                      className="desk-card inline-block px-2 py-0.5 text-[12px] font-semibold"
                       style={{ color: 'var(--accent)' }}
                     >
                       {line.sectionLabel}
@@ -763,8 +763,8 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
                       : { backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }
                   }
                 >
-                  <span className="font-mono text-xs font-bold">{midiToNoteName(n.midi)}</span>
-                  <span className="font-mono text-[11px]" style={{ color: 'var(--accent)' }}>
+                  <span className="num text-xs font-bold">{midiToNoteName(n.midi)}</span>
+                  <span className="num text-[12px]" style={{ color: 'var(--accent)' }}>
                     {strName}:{n.fret} (D{n.finger})
                   </span>
                 </button>

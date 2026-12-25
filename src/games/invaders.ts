@@ -131,7 +131,10 @@ function spawn(state: InvadersState, rng: () => number): void {
   const busy = new Set(state.enemies.map((e) => e.midi % 12));
   if (state.lastMidi !== null) busy.add(state.lastMidi % 12);
   const free = state.pool.filter((p) => !busy.has(p.midi % 12));
-  const options = free.length > 0 ? free : state.pool;
+  // Prefere raia vazia, para um inimigo não cobrir o rótulo do outro
+  const lanes = new Set(state.enemies.map((e) => e.stringIndex));
+  const freeLane = free.filter((p) => !lanes.has(p.stringIndex));
+  const options = [freeLane, free, state.pool].find((o) => o.length > 0) ?? state.pool;
   const pick = options[Math.min(options.length - 1, Math.floor(rng() * options.length))];
   state.enemies.push({ ...pick, id: state.nextId++, progress: 0 });
   state.lastMidi = pick.midi;

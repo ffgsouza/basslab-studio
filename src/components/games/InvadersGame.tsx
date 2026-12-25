@@ -14,7 +14,8 @@ import {
 } from '../../games/invaders';
 import { getDisplayStringOrder, midiToNoteName, midiToShortName } from '../../music/tuning';
 import { Fretboard } from '../Fretboard';
-import { GamePhase, GameShell, MinigameProps } from './GameShell';
+import { GamePhase, GameShell, MinigameProps, stageHeightClass } from './GameShell';
+import { CANVAS_FONT, getStageColors, STAGE_BACKGROUND, STAGE_DANGER } from '../stage';
 import { useGameLoop } from './useGameLoop';
 
 /** Desenho do inimigo, 11x8. */
@@ -90,7 +91,7 @@ export const InvadersGame: React.FC<MinigameProps> = ({
     inputRef.current ??= new BassInput();
     inputRef.current.arm();
     shotsRef.current = [];
-    messageRef.current = { text: 'Onda 1', color: '#fbbf24', age: 0 };
+    messageRef.current = { text: 'Onda 1', color: getStageColors().accent, age: 0 };
     setHud(EMPTY_HUD);
     setPhase('playing');
   };
@@ -122,7 +123,7 @@ export const InvadersGame: React.FC<MinigameProps> = ({
       });
       gameSfx.hit();
     } else {
-      messageRef.current = { text: `${midiToNoteName(exactMidi)} não está na tela`, color: '#fb7185', age: 0 };
+      messageRef.current = { text: `${midiToNoteName(exactMidi)} não está na tela`, color: STAGE_DANGER, age: 0 };
     }
     syncHud(g);
   };
@@ -138,13 +139,13 @@ export const InvadersGame: React.FC<MinigameProps> = ({
         if (ev.type === 'escape') {
           gameSfx.fail();
           messageRef.current = {
-            text: `Passou: ${midiToShortName(ev.enemy.midi)} na corda ${tuning.strings[ev.enemy.stringIndex].shortName}, casa ${ev.enemy.fret}`,
-            color: '#fb7185',
+            text: `Passou: ${midiToShortName(ev.enemy.midi)} na corda ${tuning.strings[ev.enemy.stringIndex].name}, casa ${ev.enemy.fret}`,
+            color: STAGE_DANGER,
             age: 0,
           };
         } else if (ev.type === 'wave') {
           gameSfx.success();
-          messageRef.current = { text: `Onda ${ev.wave}`, color: '#fbbf24', age: 0 };
+          messageRef.current = { text: `Onda ${ev.wave}`, color: getStageColors().accent, age: 0 };
         } else {
           setPhase('over');
           onFinished(scoreKey, `Invasores do braço (${level.label})`, g.score, invadersAccuracy(g));
@@ -154,7 +155,7 @@ export const InvadersGame: React.FC<MinigameProps> = ({
     }
 
     // ---------- Cenário ----------
-    ctx.fillStyle = '#0c0a09';
+    ctx.fillStyle = STAGE_BACKGROUND;
     ctx.fillRect(0, 0, w, h);
     const laneW = w / tuning.stringCount;
     const baseY = h - BASE_HEIGHT;
@@ -167,14 +168,14 @@ export const InvadersGame: React.FC<MinigameProps> = ({
       }
       ctx.fillStyle = 'rgba(214,211,209,0.28)';
       ctx.fillRect(x - s.gaugePx / 2, 0, s.gaugePx, baseY);
-      ctx.fillStyle = '#1c1917';
+      ctx.fillStyle = '#17191e';
       ctx.fillRect(i * laneW, baseY, laneW, BASE_HEIGHT);
       ctx.fillStyle = s.color;
       ctx.fillRect(i * laneW + 6, baseY, laneW - 12, 4);
-      ctx.font = '800 16px ui-monospace, monospace';
+      ctx.font = `800 16px ${CANVAS_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`Corda ${s.shortName}`, x, baseY + 26);
+      ctx.fillText(`Corda ${s.name}`, x, baseY + 26);
     });
 
     // ---------- Inimigos ----------
@@ -194,16 +195,16 @@ export const InvadersGame: React.FC<MinigameProps> = ({
       const boxH = hint ? 44 : 32;
       ctx.beginPath();
       ctx.roundRect(x - boxW / 2, y + 10, boxW, boxH, 8);
-      ctx.fillStyle = '#fafaf9';
+      ctx.fillStyle = '#ffffff';
       ctx.fill();
       ctx.strokeStyle = e.progress > 0.75 ? '#e11d48' : color;
       ctx.lineWidth = 3;
       ctx.stroke();
-      ctx.fillStyle = '#0c0a09';
-      ctx.font = '900 21px ui-monospace, monospace';
+      ctx.fillStyle = STAGE_BACKGROUND;
+      ctx.font = `900 21px ${CANVAS_FONT}`;
       ctx.fillText(label, x, y + 27);
       if (hint) {
-        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.font = `600 12px ${CANVAS_FONT}`;
         ctx.fillText(hint, x, y + 44);
       }
     }
@@ -227,8 +228,8 @@ export const InvadersGame: React.FC<MinigameProps> = ({
         const r = 12 + k * 46;
         ctx.fillRect(s.x + Math.cos(a) * r - 3, s.y + Math.sin(a) * r - 3, 6, 6);
       }
-      ctx.fillStyle = '#fafaf9';
-      ctx.font = '900 18px ui-monospace, monospace';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 18px ${CANVAS_FONT}`;
       ctx.fillText(s.text, s.x, s.y - k * 26);
       ctx.globalAlpha = 1;
       s.age += dt;
@@ -237,9 +238,9 @@ export const InvadersGame: React.FC<MinigameProps> = ({
     const msg = messageRef.current;
     if (msg && msg.age < 1.6) {
       ctx.globalAlpha = Math.min(1, (1.6 - msg.age) * 2);
-      ctx.font = '800 18px system-ui, sans-serif';
+      ctx.font = `800 18px ${CANVAS_FONT}`;
       const tw = ctx.measureText(msg.text).width + 28;
-      ctx.fillStyle = 'rgba(12,10,9,0.88)';
+      ctx.fillStyle = 'rgba(10,11,14,0.88)';
       ctx.beginPath();
       ctx.roundRect(w / 2 - tw / 2, baseY - 46, tw, 34, 10);
       ctx.fill();
@@ -266,9 +267,9 @@ export const InvadersGame: React.FC<MinigameProps> = ({
       audioState={audioState}
       bestScore={scores[scoreKey]?.bestScore}
       hud={[
-        { label: 'Pontos', value: String(hud.score), color: '#fbbf24' },
-        { label: 'Combo', value: `${hud.combo} (${invadersMultiplier(hud.combo)}x)`, color: '#34d399' },
-        { label: 'Onda', value: String(hud.wave), color: '#38bdf8' },
+        { label: 'Pontos', value: String(hud.score) },
+        { label: 'Combo', value: `${hud.combo} (${invadersMultiplier(hud.combo)}x)` },
+        { label: 'Onda', value: String(hud.wave) },
       ]}
       lives={{ left: hud.lives, total: INVADERS_LIVES }}
       howTo={[
@@ -297,7 +298,7 @@ export const InvadersGame: React.FC<MinigameProps> = ({
         />
       }
     >
-      <canvas ref={canvasRef} className="block h-[min(54vh,470px)] min-h-[340px] w-full" />
+      <canvas ref={canvasRef} className={`block w-full ${stageHeightClass(phase, !audioState.isListening)}`} />
     </GameShell>
   );
 };

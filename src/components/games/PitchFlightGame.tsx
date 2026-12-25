@@ -16,7 +16,8 @@ import {
   upcomingSection,
 } from '../../games/pitchFlight';
 import { midiToShortName } from '../../music/tuning';
-import { GamePhase, GameShell, MinigameProps } from './GameShell';
+import { GamePhase, GameShell, MinigameProps, stageHeightClass } from './GameShell';
+import { CANVAS_FONT, getStageColors, STAGE_BACKGROUND, STAGE_DANGER, STAGE_SUCCESS } from '../stage';
 import { useGameLoop } from './useGameLoop';
 
 /** Leitura mais velha que isso conta como silêncio. */
@@ -60,13 +61,18 @@ export const PitchFlightGame: React.FC<MinigameProps> = ({
   const micGameRef = useRef(false);
 
   const [levelId, setLevelId] = useState(FLIGHT_LEVELS[0].id);
-  const [stringName, setStringName] = useState('A');
+  // Corda A (ou a equivalente meio tom abaixo) como padrão
+  const [stringIndex, setStringIndex] = useState(() =>
+    Math.max(
+      0,
+      tuning.strings.findIndex((s) => s.midi >= 32)
+    )
+  );
   const [phase, setPhase] = useState<GamePhase>('ready');
   const [hud, setHud] = useState({ score: 0, energy: 100, accuracy: 0, mult: 1, finished: false });
 
   const level = FLIGHT_LEVELS.find((l) => l.id === levelId) ?? FLIGHT_LEVELS[0];
-  // Afinações como Eb não têm corda "A": cai na segunda mais grave
-  const string = tuning.strings.find((s) => s.shortName === stringName) ?? tuning.strings[1];
+  const string = tuning.strings[stringIndex];
   const scoreKey = `minigame:voo:${level.id}`;
   const lo = string.midi - VIEW_MARGIN;
   const hi = string.midi + FLIGHT_MAX_FRET + VIEW_MARGIN;
@@ -178,7 +184,7 @@ export const PitchFlightGame: React.FC<MinigameProps> = ({
 
     // ---------- Cenário: o eixo vertical é o braço da corda escolhida ----------
     const yOf = (midi: number) => h - ((midi - lo) / (hi - lo)) * h;
-    ctx.fillStyle = '#0c0a09';
+    ctx.fillStyle = STAGE_BACKGROUND;
     ctx.fillRect(0, 0, w, h);
     ctx.textBaseline = 'middle';
     for (let fret = 0; fret <= FLIGHT_MAX_FRET; fret++) {
@@ -206,9 +212,9 @@ export const PitchFlightGame: React.FC<MinigameProps> = ({
       s.points.forEach((p, i) => ctx[i === 0 ? 'moveTo' : 'lineTo'](xOf(p.t), yOf(p.midi + p.half)));
       [...s.points].reverse().forEach((p) => ctx.lineTo(xOf(p.t), yOf(p.midi - p.half)));
       ctx.closePath();
-      ctx.fillStyle = live && g?.inside === false ? 'rgba(251,113,133,0.22)' : `${string.color}33`;
+      ctx.fillStyle = live && g?.inside === false ? 'rgba(255,123,123,0.22)' : `${string.color}33`;
       ctx.fill();
-      ctx.strokeStyle = live && g?.inside === false ? '#fb7185' : string.color;
+      ctx.strokeStyle = live && g?.inside === false ? STAGE_DANGER : string.color;
       ctx.lineWidth = 2.5;
       ctx.lineJoin = 'round';
       ctx.stroke();
@@ -219,9 +225,9 @@ export const PitchFlightGame: React.FC<MinigameProps> = ({
       ctx.setLineDash([6, 6]);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = '#fafaf9';
+      ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'left';
-      ctx.font = '800 15px ui-monospace, monospace';
+      ctx.font = `800 15px ${CANVAS_FONT}`;
       const first = s.points[0];
       const labelY = yOf(first.midi + first.half) - 12;
       ctx.fillText(
@@ -234,28 +240,28 @@ export const PitchFlightGame: React.FC<MinigameProps> = ({
     // Linha do "toque agora": adiantada pela latência em relação à nave
     if (lag > 0) {
       const px = xOf(time);
-      ctx.strokeStyle = 'rgba(251,191,36,0.75)';
+      ctx.strokeStyle = getStageColors().accent;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(px, 0);
       ctx.lineTo(px, h);
       ctx.stroke();
-      ctx.fillStyle = '#fbbf24';
-      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.fillStyle = getStageColors().accent;
+      ctx.font = `700 11px ${CANVAS_FONT}`;
       ctx.fillText('toque aqui', px + 6, h - 10);
     }
 
     // ---------- Rastro e nave ----------
     for (const p of trailRef.current) {
       ctx.globalAlpha = Math.max(0, 1 - (t - p.t) / TRAIL_SEC) * 0.8;
-      ctx.fillStyle = p.inside === false ? '#fb7185' : p.inside ? '#34d399' : '#a8a29e';
+      ctx.fillStyle = p.inside === false ? STAGE_DANGER : p.inside ? STAGE_SUCCESS : '#8b919d';
       ctx.fillRect(xOf(p.t) - 2, yOf(p.midi) - 2, 4, 4);
     }
     ctx.globalAlpha = 1;
     const altitude = altitudeRef.current;
     if (g && altitude !== null) {
       const y = Math.max(8, Math.min(h - 8, yOf(altitude)));
-      ctx.fillStyle = g.inside === false ? '#fb7185' : '#fafaf9';
+      ctx.fillStyle = g.inside === false ? STAGE_DANGER : '#ffffff';
       ctx.beginPath();
       ctx.moveTo(shipX + 18, y);
       ctx.lineTo(shipX - 12, y - 11);
@@ -264,35 +270,35 @@ export const PitchFlightGame: React.FC<MinigameProps> = ({
       ctx.closePath();
       ctx.fill();
     } else if (g && phase === 'playing') {
-      ctx.fillStyle = '#a8a29e';
+      ctx.fillStyle = '#8b919d';
       ctx.textAlign = 'center';
-      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.font = `700 13px ${CANVAS_FONT}`;
       ctx.fillText('sem som', shipX, h / 2);
     }
     ctx.restore();
 
     // ---------- Eixo: casas ----------
-    ctx.fillStyle = '#1c1917';
+    ctx.fillStyle = '#17191e';
     ctx.fillRect(0, 0, AXIS_W, h);
     ctx.textAlign = 'left';
     for (let fret = 0; fret <= FLIGHT_MAX_FRET; fret++) {
       const marked = [0, 3, 5, 7, 9, 12].includes(fret);
-      ctx.fillStyle = marked ? '#fafaf9' : '#a8a29e';
-      ctx.font = `${marked ? 800 : 500} 12px ui-monospace, monospace`;
+      ctx.fillStyle = marked ? '#ffffff' : '#8b919d';
+      ctx.font = `${marked ? 800 : 500} 12px ${CANVAS_FONT}`;
       ctx.fillText(`${String(fret).padStart(2, ' ')} ${midiToShortName(string.midi + fret)}`, 10, yOf(string.midi + fret));
     }
 
     const next = g && phase === 'playing' ? upcomingSection(g.course, t) : null;
     if (next) {
       const text = describeSection(next, string.midi);
-      ctx.font = '800 16px system-ui, sans-serif';
+      ctx.font = `800 16px ${CANVAS_FONT}`;
       ctx.textAlign = 'right';
       const tw = ctx.measureText(text).width;
-      ctx.fillStyle = 'rgba(12,10,9,0.85)';
+      ctx.fillStyle = 'rgba(10,11,14,0.85)';
       ctx.beginPath();
       ctx.roundRect(w - tw - 34, 10, tw + 24, 30, 8);
       ctx.fill();
-      ctx.fillStyle = '#fbbf24';
+      ctx.fillStyle = getStageColors().accent;
       ctx.fillText(text, w - 22, 26);
     }
   });
@@ -310,17 +316,17 @@ export const PitchFlightGame: React.FC<MinigameProps> = ({
       extraControls={
         <select
           aria-label="Corda do voo"
-          value={string.shortName}
+          value={stringIndex}
           disabled={isActive}
           onChange={(e) => {
-            setStringName(e.target.value);
+            setStringIndex(Number(e.target.value));
             setPhase('ready');
           }}
           className="desk-input px-2.5 py-2 text-xs disabled:opacity-50"
         >
           {tuning.strings.map((s) => (
-            <option key={s.index} value={s.shortName}>
-              Corda {s.shortName}
+            <option key={s.index} value={s.index}>
+              Corda {s.name}
             </option>
           ))}
         </select>
@@ -331,14 +337,14 @@ export const PitchFlightGame: React.FC<MinigameProps> = ({
       audioState={audioState}
       bestScore={scores[scoreKey]?.bestScore}
       hud={[
-        { label: 'Pontos', value: String(hud.score), color: '#fbbf24' },
-        { label: 'Bônus', value: `${hud.mult}x`, color: '#34d399' },
-        { label: 'Energia', value: `${hud.energy}%`, color: hud.energy > 35 ? '#38bdf8' : '#fb7185' },
-        { label: 'No túnel', value: `${hud.accuracy}%`, color: '#e7e5e4' },
+        { label: 'Pontos', value: String(hud.score) },
+        { label: 'Bônus', value: `${hud.mult}x` },
+        { label: 'Energia', value: `${hud.energy}%`, warn: hud.energy <= 35 },
+        { label: 'No túnel', value: `${hud.accuracy}%` },
       ]}
       howTo={[
-        `O voo inteiro é na corda ${string.shortName}. A escala à esquerda mostra as casas.`,
-        'Toque quando a entrada do túnel chegar à linha amarela e deixe a nota soar até o fim.',
+        `O voo inteiro é na corda ${string.name}. A escala à esquerda mostra as casas.`,
+        'Toque quando a entrada do túnel chegar à linha "toque aqui" e deixe a nota soar até o fim.',
         'Fora do túnel ou em silêncio dentro dele, a energia cai. Zerou, acabou.',
       ]}
       touchHint="Sem o baixo, arraste o dedo para cima e para baixo na tela, ou use as setas do teclado."
@@ -366,7 +372,7 @@ export const PitchFlightGame: React.FC<MinigameProps> = ({
         onPointerCancel={() => {
           pointerMidiRef.current = null;
         }}
-        className="block h-[min(62vh,560px)] min-h-[360px] w-full touch-none"
+        className={`block w-full touch-none ${stageHeightClass(phase, false)}`}
       />
     </GameShell>
   );

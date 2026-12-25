@@ -4,12 +4,12 @@ import { AudioInputState, audioInputManager } from './audio/pitchDetector';
 import { AcademyView } from './components/AcademyView';
 import { AgentSidebar } from './components/AgentSidebar';
 import { BassHeroGame } from './components/BassHeroGame';
-import { AppTab, DesktopRibbon } from './components/DesktopRibbon';
-import { DesktopStatusBar } from './components/DesktopStatusBar';
+import { AppNav, AppTab } from './components/AppNav';
 import { MinigameHub } from './components/games/MinigameHub';
 import { LibrarySidebar } from './components/LibrarySidebar';
 import { SimulatorView } from './components/SimulatorView';
 import { SongImporterView } from './components/SongImporterView';
+import { TopBar } from './components/TopBar';
 import { TunerView } from './components/TunerView';
 import { YouTubeStudioView } from './components/YouTubeStudioView';
 import { ACADEMIC_CURRICULUM, AcademicLesson } from './curriculum/academicCurriculum';
@@ -36,11 +36,10 @@ export const App: React.FC = () => {
     typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
   );
   const [agentOpen, setAgentOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1100 : false
+    typeof window !== 'undefined' ? window.innerWidth >= 1600 : false
   );
   const [agentWidth, setAgentWidth] = useState<number>(390);
   const [isDraggingAgent, setIsDraggingAgent] = useState<boolean>(false);
-  const [ribbonCollapsed, setRibbonCollapsed] = useState<boolean>(false);
   const [openConfigSignal, setOpenConfigSignal] = useState<number>(0);
   const [pendingAIPrompt, setPendingAIPrompt] = useState<{ id: number; text: string } | null>(null);
 
@@ -48,10 +47,13 @@ export const App: React.FC = () => {
   const [rawSong, setRawSong] = useState<PlayableSong>(ACADEMIC_CURRICULUM[0].song);
   const [activeLessonId, setActiveLessonId] = useState<string | null>(ACADEMIC_CURRICULUM[0].id);
 
-  const activeTheme: AppThemeId = store.preferences.theme ?? 'claro';
+  const activeTheme: AppThemeId = store.preferences.theme;
 
   useEffect(() => {
     document.documentElement.dataset.theme = activeTheme;
+    // Barra do navegador/sistema acompanha o fundo do tema
+    const canvasColor = getComputedStyle(document.documentElement).getPropertyValue('--bg-canvas').trim();
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvasColor);
   }, [activeTheme]);
   const [simTelemetry, setSimTelemetry] = useState<{
     hits: number;
@@ -245,11 +247,8 @@ export const App: React.FC = () => {
   );
 
   return (
-    <div className="desk-shell h-screen w-screen overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_26px]">
-      {/* Top Desktop Titlebar + Collapsible Ribbon */}
-      <DesktopRibbon
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
+    <div className="desk-shell flex h-dvh w-screen flex-col overflow-hidden">
+      <TopBar
         songTitle={adaptedSong.title}
         songBpm={adaptedSong.bpm}
         tuningId={store.preferences.tuningId}
@@ -267,14 +266,14 @@ export const App: React.FC = () => {
         onToggleAgent={() => setAgentOpen((o) => !o)}
         onOpenAIConfig={handleOpenAIConfig}
         aiConfigured={isAIConfigured(aiConfig)}
-        ribbonCollapsed={ribbonCollapsed}
-        onToggleRibbonCollapsed={() => setRibbonCollapsed((c) => !c)}
         theme={activeTheme}
         onChangeTheme={(theme) => setStore((prev) => updatePreferences(prev, { theme }))}
       />
 
-      {/* Desktop Body: Left Explorer + Center Workspace + Resizable Right AI Agent */}
-      <div className="flex min-h-0 overflow-hidden">
+      {/* Trilho de navegação + Biblioteca + área de estudo + Professor IA redimensionável */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <AppNav variant="rail" activeTab={activeTab} onSelectTab={setActiveTab} />
+
         <LibrarySidebar
           isOpen={leftOpen}
           onClose={() => setLeftOpen(false)}
@@ -287,7 +286,7 @@ export const App: React.FC = () => {
         />
 
         {/* Independently Scrollable Center Workspace */}
-        <main className="min-w-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4">
+        <main className="min-w-0 flex-1 overflow-y-auto px-3 pb-3 pt-1 sm:px-4">
           <div className="mx-auto max-w-[1320px]">
             {activeTab === 'simulator' && (
               <SimulatorView
@@ -404,17 +403,7 @@ export const App: React.FC = () => {
         />
       </div>
 
-      {/* Bottom 26px Desktop Status Bar */}
-      <DesktopStatusBar
-        audioState={audioState}
-        tuning={tuning}
-        songTitle={adaptedSong.title}
-        songBpm={adaptedSong.bpm}
-        completedLessons={completedLessonsCount}
-        totalLessons={ACADEMIC_CURRICULUM.length}
-        aiConfig={aiConfig}
-        onOpenAIConfig={handleOpenAIConfig}
-      />
+      <AppNav variant="bar" activeTab={activeTab} onSelectTab={setActiveTab} />
     </div>
   );
 };

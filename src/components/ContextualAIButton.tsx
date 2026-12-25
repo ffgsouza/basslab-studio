@@ -20,14 +20,9 @@ export const ContextualAIButton: React.FC<ContextualAIButtonProps> = ({
       onClick={onClick}
       title={title}
       aria-label={ariaLabel}
-      className={`h-7 w-7 rounded-full border flex items-center justify-center transition-transform hover:scale-105 active:scale-95 shrink-0 cursor-pointer ${className}`}
-      style={{
-        borderColor: 'var(--primary-action)',
-        backgroundColor: 'var(--success-soft)',
-        color: 'var(--primary-action)',
-      }}
+      className={`desk-btn flex shrink-0 items-center justify-center ${className}`}
     >
-      <Sparkles className="h-3.5 w-3.5" />
+      <Sparkles className="h-4 w-4" style={{ color: 'var(--accent)' }} />
     </button>
   );
 };
