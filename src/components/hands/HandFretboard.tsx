@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Hand } from 'lucide-react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Eye, Hand } from 'lucide-react';
 import {
   FrettingStep,
   HandNote,
@@ -7,23 +7,33 @@ import {
   planPluckingHand,
   PluckStep,
 } from '../../music/handPlan';
+import type { BassistCue } from '../avatar/BassistScene';
 import { Fretboard } from '../Fretboard';
 import { FrettingHand, FrettingTarget, HAND_MARGIN_PX } from './FrettingHand';
 import { PluckingHand } from './PluckingHand';
+
+// O 3D só é baixado por quem liga as mãos
+const BassistStage = lazy(() => import('../avatar/BassistStage'));
 
 const STORAGE_KEY = 'basslab_hands_v1';
 
 interface HandPrefs {
   fretting: boolean;
   plucking: boolean;
+  /** Câmera do baixista no ponto de vista de quem toca */
+  playerView: boolean;
 }
 
 function loadPrefs(): HandPrefs {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<HandPrefs>;
-    return { fretting: saved.fretting === true, plucking: saved.plucking !== false };
+    return {
+      fretting: saved.fretting === true,
+      plucking: saved.plucking !== false,
+      playerView: saved.playerView === true,
+    };
   } catch {
-    return { fretting: false, plucking: true };
+    return { fretting: false, plucking: true, playerView: false };
   }
 }
 
@@ -71,7 +81,21 @@ function describePlucking(step: PluckStep): string {
   return `Dedo ${PLUCK_NAMES[step.finger ?? 'i']} (${step.finger})${ghost}`;
 }
 
-/** Braço do simulador com a opção de mostrar as mãos tocando. */
+/** Se o 3D não abrir neste aparelho, as mãos desenhadas sobre o braço assumem. */
+class StageBoundary extends React.Component<{ onError: () => void; children: React.ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+/** Braço do simulador com a opção de mostrar o baixista tocando. */
 export const HandFretboard: React.FC<HandFretboardProps> = ({
   notes,
   currentIndex,
@@ -107,7 +131,9 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
   const index = isFree ? touched.length - 1 : currentIndex;
   const fretting = useMemo(() => planFrettingHand(sequence), [sequence]);
   const plucking = useMemo(() => pluckingSteps ?? planPluckingHand(sequence), [pluckingSteps, sequence]);
-  const showPlucking = prefs.plucking && pluckingSteps !== null;
+  const [has3d, setHas3d] = useState(true);
+  const lose3d = useCallback(() => setHas3d(false), []);
+  const showPlucking = (has3d || prefs.plucking) && pluckingSteps !== null;
   const tick = isFree ? touched[touched.length - 1]?.tick ?? null : externalPluck?.tick ?? null;
 
   // Enquanto toca, a mão larga a nota um pouco antes para chegar à próxima no tempo
@@ -145,6 +171,58 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
   const stringName = sequence[index] ? tuning.strings[sequence[index].stringIndex]?.shortName ?? '?' : '';
   const spaceOnTop = orientation === 'tab';
 
+  const pressing = !reaching && phase === 'hold';
+  const strokeTick = isFree || isPlaying ? tick : null;
+  const nextPluck = plucking[index + 1] ?? null;
+  const cue: BassistCue = {
+    fretting: handTarget,
+    upcoming,
+    pressing,
+    pluck: showPlucking ? pluck : null,
+    nextPluck: showPlucking ? nextPluck : null,
+    tick: showPlucking ? strokeTick : null,
+  };
+
+  const details = prefs.fretting && (
+    <div className="desk-card flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-1 flex-wrap gap-x-8 gap-y-2 text-xs">
+        {step && sequence[index] ? (
+          <>
+            <div>
+              <div className="desk-muted">Mão da escala</div>
+              <div className="text-sm font-semibold">{describeFretting(step, sequence[index], stringName)}</div>
+              <div className="desk-muted">
+                Indicador na casa {step.position},{' '}
+                {step.span === '1-2-4' ? 'dedos 1-2-4 em três casas' : 'uma casa por dedo'}
+              </div>
+            </div>
+            <div style={{ color: 'var(--accent)' }} className="order-last min-h-4 w-full font-medium">
+              {nextStep?.shift && `A seguir: leve a mão para a casa ${nextStep.position}`}
+            </div>
+            {showPlucking && pluck && (
+              <div>
+                <div className="desk-muted">Mão do ataque</div>
+                <div className="text-sm font-semibold">{describePlucking(pluck)}</div>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="desk-muted">Toque em uma casa do braço para ver a mão e o dedo indicado.</p>
+        )}
+      </div>
+      {showPlucking && !has3d && (
+        <PluckingHand
+          tuning={tuning}
+          orientation={orientation}
+          step={pluck}
+          next={nextPluck}
+          tick={strokeTick}
+          className="w-full max-w-[360px] shrink-0"
+        />
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -159,7 +237,20 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
           <Hand className="h-4 w-4" />
           {prefs.fretting ? 'Ocultar mãos' : 'Mostrar mãos'}
         </button>
-        {prefs.fretting && pluckingSteps !== null && (
+        {prefs.fretting && has3d && (
+          <button
+            type="button"
+            aria-pressed={prefs.playerView}
+            onClick={() => updatePrefs({ ...prefs, playerView: !prefs.playerView })}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium ${
+              prefs.playerView ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
+            }`}
+          >
+            <Eye className="h-4 w-4" />
+            Visão de quem toca
+          </button>
+        )}
+        {prefs.fretting && !has3d && pluckingSteps !== null && (
           <button
             type="button"
             aria-pressed={prefs.plucking}
@@ -171,11 +262,27 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
         )}
       </div>
 
+      {prefs.fretting && has3d && (
+        <StageBoundary onError={lose3d}>
+          <Suspense fallback={<div className="bassist-stage h-[280px] rounded-2xl" />}>
+            <BassistStage
+              tuning={tuning}
+              cue={cue}
+              isPlaying={isPlaying}
+              playerView={prefs.playerView}
+              showPlucking={showPlucking}
+              onUnavailable={lose3d}
+            />
+          </Suspense>
+        </StageBoundary>
+      )}
+      {has3d && details}
+
       <Fretboard
         {...board}
         onFretClick={handleFretClick}
         overlay={
-          prefs.fretting && (
+          prefs.fretting && !has3d && (
             <>
               {/* Reserva o espaço da mão fora do braço, do lado da corda aguda */}
               <div style={{ height: HAND_MARGIN_PX, order: spaceOnTop ? -1 : 1 }} aria-hidden="true" />
@@ -183,7 +290,7 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
                 <FrettingHand
                   current={handTarget}
                   next={upcoming}
-                  pressing={!reaching && phase === 'hold'}
+                  pressing={pressing}
                   orientation={orientation}
                   layoutKey={`${tuning.id}-${orientation}-${board.maxFret ?? ''}`}
                 />
@@ -193,45 +300,7 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
         }
       />
 
-      {prefs.fretting && (
-        <div className="desk-card flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
-          <div className="min-w-0 flex-1 space-y-2 text-xs">
-            {step && sequence[index] ? (
-              <>
-                <div>
-                  <div className="desk-muted">Mão da escala</div>
-                  <div className="text-sm font-semibold">{describeFretting(step, sequence[index], stringName)}</div>
-                  <div className="desk-muted">
-                    Indicador na casa {step.position},{' '}
-                    {step.span === '1-2-4' ? 'dedos 1-2-4 em três casas' : 'uma casa por dedo'}
-                  </div>
-                </div>
-                <div style={{ color: 'var(--accent)' }} className="min-h-4 font-medium">
-                  {nextStep?.shift && `A seguir: leve a mão para a casa ${nextStep.position}`}
-                </div>
-                {showPlucking && pluck && (
-                  <div>
-                    <div className="desk-muted">Mão do ataque</div>
-                    <div className="text-sm font-semibold">{describePlucking(pluck)}</div>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p className="desk-muted">Toque em uma casa do braço para ver a mão e o dedo indicado.</p>
-            )}
-          </div>
-          {showPlucking && (
-            <PluckingHand
-              tuning={tuning}
-              orientation={orientation}
-              step={pluck}
-              next={plucking[index + 1] ?? null}
-              tick={isFree || isPlaying ? tick : null}
-              className="w-full max-w-[360px] shrink-0"
-            />
-          )}
-        </div>
-      )}
+      {!has3d && details}
     </div>
   );
 };

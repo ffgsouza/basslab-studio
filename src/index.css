@@ -670,3 +670,8 @@ body[data-resizing] iframe {
 ::-webkit-scrollbar-thumb:hover {
   opacity: 0.85;
 }
+
+/* Palco do baixista 3D: fundo fixo nos quatro temas, para a camiseta preta não sumir */
+.bassist-stage {
+  background: radial-gradient(ellipse 75% 90% at 38% 38%, #6d717d 0%, #3b3e48 48%, #1b1c22 100%);
+}

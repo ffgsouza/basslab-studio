@@ -17,13 +17,15 @@
     "@tonejs/midi": "^2.0.28",
     "lucide-react": "^1.89.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.1.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^4.3.4",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",

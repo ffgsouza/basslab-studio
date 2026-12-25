@@ -32,8 +32,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Inclui alphaTab, worker e Basic Pitch (chunks grandes) e o modelo do conversor
-        globPatterns: ['**/*.{js,css,html,png,svg,json,bin,woff2}'],
+        // Inclui alphaTab, worker e Basic Pitch (chunks grandes) e os modelos do conversor e do baixista
+        globPatterns: ['**/*.{js,css,html,png,svg,json,bin,woff2,glb}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallbackDenylist: [/^\/api\//],
       },
