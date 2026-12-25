@@ -50,7 +50,9 @@ import { Take, TakeBuilder } from '../takes/take';
 import { DrumLoopControl } from './DrumLoopControl';
 import { ContextualAIButton } from './ContextualAIButton';
 import { HandFretboard } from './hands/HandFretboard';
+import { HelpButton } from './HelpButton';
 import { IsolatedInputToggle } from './IsolatedInputToggle';
+import { SplitPane } from './layout/SplitPane';
 import { SpeedControl } from './SpeedControl';
 import { TakeReview } from './TakeReview';
 
@@ -875,20 +877,24 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   return (
     <div className="space-y-3">
       {/* Cabeçalho do estudo */}
-      <div className="flex flex-col gap-3 px-1 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 px-1 @3xl:flex-row @3xl:items-center @3xl:justify-between">
         <div className="min-w-0">
-          <h2 className="truncate text-xl font-bold sm:text-2xl">{song.title}</h2>
+          <div className="flex items-center gap-1.5">
+            <h2 className="truncate text-xl font-bold sm:text-2xl">{song.title}</h2>
+            {activeLessonMeta && (
+              <HelpButton title="Objetivo da lição">
+                <p>{activeLessonMeta.objective}</p>
+              </HelpButton>
+            )}
+          </div>
           <p className="num mt-0.5 text-[13px] desk-muted">
             {song.source !== 'lesson' && song.artist ? `${song.artist} · ` : ''}
             {effectiveBpm} BPM{speedMultiplier !== 1 ? ` (original ${song.bpm})` : ''} · {song.timeSignature[0]}/
             {song.timeSignature[1]} · {song.notes.length} notas
           </p>
-          {activeLessonMeta && (
-            <p className="mt-1 max-w-[70ch] text-[13px] desk-muted">{activeLessonMeta.objective}</p>
-          )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex flex-wrap @3xl:shrink-0 items-center gap-2">
           <div className="desk-segment" role="group" aria-label="Modo de estudo">
             {(
               [
@@ -1068,103 +1074,131 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
             {showIsolatedToggle && <IsolatedInputToggle isolated={isolatedInput} onChange={onChangeIsolatedInput} />}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-            {/* Trecho por compassos + treino progressivo */}
-            <div className="desk-card p-4">
-              <h3 className="mb-2.5 text-[14px] font-semibold">Praticar um trecho</h3>
-              <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                <span className="desk-muted">Trecho:</span>
-                <label className="desk-muted" htmlFor="bar-from">compasso</label>
-                <input
-                  id="bar-from"
-                  type="number"
-                  min={1}
-                  max={totalBars}
-                  value={barFromInput}
-                  onChange={(e) => setBarFromInput(Number(e.target.value) || 1)}
-                  className="desk-input w-14 px-1.5 py-1"
-                />
-                <label className="desk-muted" htmlFor="bar-to">a</label>
-                <input
-                  id="bar-to"
-                  type="number"
-                  min={1}
-                  max={totalBars}
-                  value={barToInput}
-                  onChange={(e) => setBarToInput(Number(e.target.value) || 1)}
-                  className="desk-input w-14 px-1.5 py-1"
-                />
-                <span className="desk-dim">de {totalBars}</span>
-                <button
-                  type="button"
-                  className="desk-btn px-2.5 py-1"
-                  onClick={() => {
-                    const from = Math.max(1, Math.min(barFromInput, totalBars));
-                    const to = Math.max(from, Math.min(barToInput, totalBars));
-                    setIsPlaying(false);
-                    setBarRange({ from, to });
-                    setLoopOn(true);
-                  }}
-                >
-                  Praticar trecho
-                </button>
-                {barRange && (
+          {/* Trecho por compassos + treino progressivo | bateria */}
+          <SplitPane
+            id="simulator-practice"
+            label="Divisor entre o trecho e a bateria"
+            defaultRatio={0.5}
+            minFirst={300}
+            minSecond={280}
+            first={
+              <div className="desk-card h-full p-4">
+                <div className="mb-2 flex items-center gap-1">
+                  <h3 className="text-[14px] font-semibold">Praticar um trecho</h3>
+                  <HelpButton title="Praticar um trecho">
+                    <p>
+                      Escolha o primeiro e o último compasso e toque em <strong>Praticar trecho</strong>. Só essa parte
+                      toca, em loop.
+                    </p>
+                    <h3>Treino progressivo</h3>
+                    <p>Começa em 70% da velocidade e sobe 5% a cada volta sem erro, até 100%.</p>
+                  </HelpButton>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                  <span className="desk-muted">Trecho:</span>
+                  <label className="desk-muted" htmlFor="bar-from">compasso</label>
+                  <input
+                    id="bar-from"
+                    type="number"
+                    min={1}
+                    max={totalBars}
+                    value={barFromInput}
+                    onChange={(e) => setBarFromInput(Number(e.target.value) || 1)}
+                    className="desk-input w-14 px-1.5 py-1"
+                  />
+                  <label className="desk-muted" htmlFor="bar-to">a</label>
+                  <input
+                    id="bar-to"
+                    type="number"
+                    min={1}
+                    max={totalBars}
+                    value={barToInput}
+                    onChange={(e) => setBarToInput(Number(e.target.value) || 1)}
+                    className="desk-input w-14 px-1.5 py-1"
+                  />
+                  <span className="desk-dim">de {totalBars}</span>
                   <button
                     type="button"
-                    className="desk-btn px-2.5 py-1 desk-muted"
+                    className="desk-btn px-2.5 py-1"
                     onClick={() => {
+                      const from = Math.max(1, Math.min(barFromInput, totalBars));
+                      const to = Math.max(from, Math.min(barToInput, totalBars));
                       setIsPlaying(false);
-                      setBarRange(null);
+                      setBarRange({ from, to });
+                      setLoopOn(true);
                     }}
                   >
-                    Música inteira
+                    Praticar trecho
                   </button>
+                  {barRange && (
+                    <button
+                      type="button"
+                      className="desk-btn px-2.5 py-1 desk-muted"
+                      onClick={() => {
+                        setIsPlaying(false);
+                        setBarRange(null);
+                      }}
+                    >
+                      Música inteira
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    title="Começa em 70% e sobe 5% a cada volta sem erro, até 100%"
+                    className={`px-2.5 py-1 font-medium ${trainerOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'}`}
+                    onClick={() => {
+                      if (!trainerOn) {
+                        setSpeedMultiplier(TRAINER_START_SPEED);
+                        setLoopOn(true);
+                      }
+                      setTrainerOn((t) => !t);
+                    }}
+                  >
+                    Treino progressivo{trainerOn ? ` · ${Math.round(speedMultiplier * 100)}%` : ''}
+                  </button>
+                  {lapCount > 0 && <span className="desk-dim">Volta {lapCount + 1}</span>}
+                </div>
+                {timingSummaryText && (
+                  <p className="mt-2.5 text-[13px] desk-muted">Tempo: {timingSummaryText}</p>
                 )}
-                <button
-                  type="button"
-                  title="Começa em 70% e sobe 5% a cada volta sem erro, até 100%"
-                  className={`px-2.5 py-1 font-medium ${trainerOn ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'}`}
-                  onClick={() => {
-                    if (!trainerOn) {
-                      setSpeedMultiplier(TRAINER_START_SPEED);
-                      setLoopOn(true);
-                    }
-                    setTrainerOn((t) => !t);
-                  }}
-                >
-                  Treino progressivo{trainerOn ? ` · ${Math.round(speedMultiplier * 100)}%` : ''}
-                </button>
-                {lapCount > 0 && <span className="desk-dim">Volta {lapCount + 1}</span>}
               </div>
-              {timingSummaryText && (
-                <p className="mt-2.5 text-[13px] desk-muted">Tempo: {timingSummaryText}</p>
-              )}
-            </div>
-
-            <div className="desk-card p-4">
-              <h3 className="mb-2.5 text-[14px] font-semibold">Bateria de apoio</h3>
-              <DrumLoopControl
-                enabled={drumsOn}
-                onToggle={() => setDrumsOn((d) => !d)}
-                patternId={drumPattern}
-                onChangePattern={setDrumPattern}
-                volume={drumVolume}
-                onChangeVolume={handleChangeDrumVolume}
-              />
-              <p className="mt-2 text-[12px] desk-dim">Segue o BPM e a velocidade escolhidos no player.</p>
-            </div>
-          </div>
+            }
+            second={
+              <div className="desk-card h-full p-4">
+                <div className="mb-2 flex items-center gap-1">
+                  <h3 className="text-[14px] font-semibold">Bateria de apoio</h3>
+                  <HelpButton title="Bateria de apoio">
+                    <p>A bateria segue o BPM e a velocidade escolhidos no player.</p>
+                  </HelpButton>
+                </div>
+                <DrumLoopControl
+                  enabled={drumsOn}
+                  onToggle={() => setDrumsOn((d) => !d)}
+                  patternId={drumPattern}
+                  onChangePattern={setDrumPattern}
+                  volume={drumVolume}
+                  onChangeVolume={handleChangeDrumVolume}
+                />
+              </div>
+            }
+          />
         </>
       )}
 
       {/* Scale & Arpeggio Explorer (decluttered; orientation/notes live in Ribbon) */}
       <div className="desk-card p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-          <div>
-            <h3 className="text-xs font-semibold">Explorador de Escalas, Modos &amp; Arpejos</h3>
-            <p className="text-[12px] desk-muted">
-              Sobrepõe notas da escala ou arpejo diretamente no braço do instrumento.
-            </p>
+          <div className="flex items-center gap-1">
+            <h3 className="text-[14px] font-semibold">Explorador de Escalas, Modos &amp; Arpejos</h3>
+            <HelpButton title="Explorador de escalas, modos e arpejos">
+              <p>Sobrepõe as notas da escala ou do arpejo no braço do instrumento.</p>
+              {activeScaleDef && (
+                <>
+                  <h3>{activeScaleDef.ptName}</h3>
+                  <p>{activeScaleDef.description}</p>
+                </>
+              )}
+            </HelpButton>
           </div>
 
           <div className="flex items-center gap-3">
@@ -1238,15 +1272,12 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
         </div>
 
         {activeScaleDef && (
-          <div className="desk-card-muted mt-2.5 p-2 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span className="desk-muted">{activeScaleDef.description}</span>
-            <span
-              className="desk-card shrink-0 num text-[12px] px-2 py-0.5"
-              style={{ color: 'var(--accent)' }}
-            >
+          <p className="mt-2.5 text-[13px] desk-muted">
+            Intervalos:{' '}
+            <span className="num font-semibold" style={{ color: 'var(--accent)' }}>
               {activeScaleDef.intervalLabels.join(' - ')}
             </span>
-          </div>
+          </p>
         )}
       </div>
 

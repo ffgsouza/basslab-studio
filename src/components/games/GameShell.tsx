@@ -1,8 +1,12 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Heart, Mic, MicOff, Pause, Play, RotateCcw, Trophy } from 'lucide-react';
 import { AudioInputState, audioInputManager } from '../../audio/pitchDetector';
 import { SongHighScore } from '../../curriculum/progressStore';
 import { BassTuning } from '../../music/types';
+import { loadSplit, saveSplit } from '../../layout/splitSizes';
+import { useElementSize } from '../../layout/useElementSize';
+import { HelpButton } from '../HelpButton';
+import { SplitHandle } from '../layout/SplitHandle';
 import { STAGE_DANGER } from '../stage';
 
 /** Props comuns a todos os minigames que não usam a música carregada. */
@@ -50,11 +54,19 @@ interface GameShellProps {
 /**
  * Altura do canvas. `withFretboard` deixa espaço para o braço inteiro na tela do tablet;
  * antes e depois da partida o palco fica alto o bastante para o cartão de início e resultado.
+ * --stage-h é a altura que o jogador escolheu no divisor entre o palco e o braço.
  */
 export function stageHeightClass(phase: GamePhase, withFretboard: boolean): string {
-  if (phase === 'ready' || phase === 'over') return 'h-[clamp(360px,calc(100dvh-330px),560px)]';
-  return withFretboard ? 'h-[clamp(230px,calc(100dvh-590px),460px)]' : 'h-[clamp(340px,calc(100dvh-310px),620px)]';
+  if (phase === 'ready' || phase === 'over') return 'h-[max(360px,var(--stage-h,clamp(360px,calc(100dvh-330px),560px)))]';
+  return withFretboard 
+    ? 'h-[var(--stage-h,clamp(230px,calc(100dvh-590px),460px))]'
+    : 'h-[clamp(340px,calc(100dvh-310px),620px)]';
 }
+
+const STAGE_SPLIT_ID = 'game-stage';
+const STAGE_MIN_PX = 200;
+const STAGE_IDLE_MIN_PX = 360;
+const STAGE_MAX_PX = 760;
 
 const HUD_BOX = 'rounded-lg px-2.5 py-1';
 
@@ -80,6 +92,27 @@ export const GameShell: React.FC<GameShellProps> = ({
 }) => {
   const level = levels.find((l) => l.id === levelId) ?? levels[0];
   const active = phase === 'playing' || phase === 'paused';
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const { height: stagePx } = useElementSize(stageRef);
+  const [stageHeight, setStageHeight] = useState(() => loadSplit(STAGE_SPLIT_ID));
+
+  const help = (
+    <>
+      <p>{tagline}</p>
+      <ul>
+        {howTo.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+      <h3>Sem o baixo</h3>
+      <p>{touchHint}</p>
+      <h3>Atalho</h3>
+      <p>
+        <strong>Espaço</strong> começa, pausa e continua.
+      </p>
+    </>
+  );
 
   const handleMain = active ? onTogglePause : onStart;
   const mainRef = useRef(handleMain);
@@ -131,9 +164,11 @@ export const GameShell: React.FC<GameShellProps> = ({
   return (
     <div className="space-y-3">
       <div className="desk-card p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-1">
           <h2 className="text-base sm:text-lg font-semibold">{name}</h2>
-          <p className="desk-muted text-xs">{tagline}</p>
+          <HelpButton title={`Como jogar: ${name}`} onOpen={phase === 'playing' ? onTogglePause : undefined}>
+            {help}
+          </HelpButton>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {extraControls}
@@ -215,7 +250,11 @@ export const GameShell: React.FC<GameShellProps> = ({
           </div>
         </div>
 
-        <div className="relative">
+        <div
+          ref={stageRef}
+          className="relative"
+          style={stageHeight === null ? undefined : ({ '--stage-h': `${stageHeight}px` } as React.CSSProperties)}
+        >
           {children}
 
           {phase === 'paused' && (
@@ -240,12 +279,11 @@ export const GameShell: React.FC<GameShellProps> = ({
                     <p className="desk-muted mt-1 text-xs">
                       <strong style={{ color: 'var(--text)' }}>{level.label}:</strong> {level.description}
                     </p>
-                    <ul className="my-3 list-disc space-y-1 pl-5 text-left text-xs desk-muted leading-relaxed">
-                      {howTo.map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                      <li>{touchHint}</li>
-                    </ul>
+                    <div className="my-4 flex justify-center">
+                      <HelpButton title={`Como jogar: ${name}`} label="Como jogar">
+                        {help}
+                      </HelpButton>
+                    </div>
                     {startButtons('Jogar')}
                   </>
                 ) : (
@@ -288,6 +326,25 @@ export const GameShell: React.FC<GameShellProps> = ({
         </div>
       </div>
 
+      {footer && (
+        <div className="-my-1.5">
+          <SplitHandle
+            axis="y"
+            label="Divisor entre o jogo e o braço"
+            value={stagePx}
+            min={active ? STAGE_MIN_PX : STAGE_IDLE_MIN_PX}
+            max={STAGE_MAX_PX}
+            onChange={(next, done) => {
+              setStageHeight(next);
+              if (done) saveSplit(STAGE_SPLIT_ID, next);
+            }}
+            onReset={() => {
+              setStageHeight(null);
+              saveSplit(STAGE_SPLIT_ID, null);
+            }}
+          />
+        </div>
+      )}
       {footer}
     </div>
   );

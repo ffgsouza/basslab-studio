@@ -121,7 +121,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   const asideContent = (
     <aside
       aria-label="Biblioteca de Lições e Músicas"
-      className="desk-surface flex h-full w-[264px] shrink-0 flex-col border-r select-none"
+      className="desk-surface flex h-full w-full flex-col border-r select-none"
     >
       {/* Panel Header */}
       <div className="desk-panel-header flex h-9 shrink-0 items-center justify-between px-3">
@@ -388,10 +388,10 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
 
   return (
     <>
-      <div className="hidden lg:flex h-full shrink-0">{asideContent}</div>
+      <div className="hidden lg:block h-full w-[var(--library-w)] shrink-0">{asideContent}</div>
       <div className="fixed inset-0 z-50 flex lg:hidden">
         <div className="fixed inset-0 bg-black/50" onClick={onClose} />
-        <div className="relative z-10 h-full">{asideContent}</div>
+        <div className="relative z-10 h-full w-[280px] max-w-[92vw]">{asideContent}</div>
       </div>
     </>
   );

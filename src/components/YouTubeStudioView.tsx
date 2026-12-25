@@ -37,6 +37,8 @@ import {
 } from '../utils/youtube';
 import { ContextualAIButton } from './ContextualAIButton';
 import { Fretboard } from './Fretboard';
+import { HelpButton } from './HelpButton';
+import { SplitPane } from './layout/SplitPane';
 
 interface YouTubeStudioViewProps {
   tuning: BassTuning;
@@ -323,21 +325,27 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
       {/* Top Search / Direct Link Bar */}
       <div className="desk-card p-3.5 space-y-2.5">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
             <div className="flex items-center gap-2">
               <Tv className="h-4 w-4 shrink-0" style={{ color: 'var(--danger)' }} />
-              <h2 className="text-base font-semibold">Player YouTube &amp; Estudo ao Vivo</h2>
-              <span
-                className="rounded px-1.5 py-0.5 text-[12px] font-semibold"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-              >
-                Sem banco de dados
-              </span>
+              <h2 className="text-base font-semibold">Player YouTube</h2>
+              <HelpButton title="Estudar com o YouTube">
+                <p>
+                  Cole um link do YouTube para tocar junto no player oficial, com velocidade reduzida (0.5x a 1.5x) e
+                  Loop A-B para repetir um trecho.
+                </p>
+                <h3>Loop A-B</h3>
+                <p>
+                  Toque em <strong>A</strong> no começo do trecho e em <strong>B</strong> no fim. O loop liga sozinho.
+                </p>
+                <h3>Busca por nome</h3>
+                <p>
+                  Para buscar aqui dentro, cadastre em <strong>API Busca</strong> uma chave da YouTube Data API v3. A
+                  cota grátis é de 10 mil unidades por dia, e a chave fica só neste navegador.
+                </p>
+                <h3>O que fica guardado</h3>
+                <p>Histórico, cifras e anotações ficam só neste navegador, separados por vídeo.</p>
+              </HelpButton>
             </div>
-            <p className="text-xs desk-muted mt-0.5">
-              Cole um link direto do YouTube (ou pesquise por nome com sua API Key) para tocar junto com velocidade reduzida e Loop A-B.
-            </p>
-          </div>
 
           <div className="flex items-center gap-1.5">
             <button
@@ -381,7 +389,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
           </div>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-wrap sm:flex-nowrap gap-2">
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-wrap gap-2">
           <div className="relative flex-1 min-w-[220px]">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 desk-dim" />
             <input
@@ -403,7 +411,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
 
         {showApiConfig && (
           <div className="desk-card-muted p-2.5 flex flex-wrap items-center gap-2 text-xs">
-            <span className="desk-muted">YouTube Data API v3 Key (opcional, cota grátis 10k/dia):</span>
+            <span className="desk-muted">Chave da YouTube Data API v3:</span>
             <input
               type="password"
               value={apiKey}
@@ -411,7 +419,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                 setApiKey(e.target.value);
                 saveYouTubeApiKey(e.target.value);
               }}
-              placeholder="Cole sua chave AIza... (salva apenas no navegador)"
+              placeholder="AIza..."
               className="desk-input flex-1 min-w-[200px] px-2.5 py-1 num text-xs"
             />
           </div>
@@ -431,368 +439,369 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
         )}
       </div>
 
-      {/* Main 12-Col Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        {/* Left: Official Player + Practice Controls + Fretboard */}
-        <div className="lg:col-span-7 space-y-3">
-          <div className="desk-card p-3 space-y-2.5">
-            {activeVideo ? (
-              <>
-                <div className="flex items-center gap-2.5">
-                  <img
-                    src={activeVideo.thumbnailUrl || getYouTubeThumbnailUrl(activeVideo.videoId)}
-                    alt={activeVideo.title}
-                    className="h-11 w-20 rounded object-cover border desk-border shrink-0"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-xs sm:text-sm font-semibold truncate">{activeVideo.title}</h3>
-                    <p className="text-[12px] desk-muted truncate">{activeVideo.author}</p>
-                  </div>
-                  <div className="desk-card-muted px-2 py-1 num text-[12px] shrink-0">
-                    {formatSeconds(currentTime)} / {formatSeconds(duration)}
-                  </div>
-                </div>
-
-                {/* Official Visible 16:9 YouTube Embed */}
-                {embedBlocked ? (
-                  <div className="desk-card-muted aspect-video flex flex-col items-center justify-center p-6 text-center gap-3">
+      {/* Vídeo e braço | histórico e anotações */}
+      <SplitPane
+        id="youtube"
+        label="Divisor entre o vídeo e as anotações"
+        defaultRatio={0.58}
+        minFirst={360}
+        minSecond={260}
+        first={
+          <div className="space-y-3">
+            <div className="desk-card p-3 space-y-2.5">
+              {activeVideo ? (
+                <>
+                  <div className="flex items-center gap-2.5">
                     <img
-                      src={getYouTubeThumbnailUrl(activeVideo.videoId)}
+                      src={activeVideo.thumbnailUrl || getYouTubeThumbnailUrl(activeVideo.videoId)}
                       alt={activeVideo.title}
-                      className="w-48 rounded border desk-border"
+                      className="h-11 w-20 rounded object-cover border desk-border shrink-0"
                     />
-                    <p className="text-xs desk-muted max-w-sm">
-                      O dono deste vídeo desabilitou a reprodução incorporada fora do YouTube.
-                    </p>
-                    <a
-                      href={`https://www.youtube.com/watch?v=${activeVideo.videoId}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="desk-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      Abrir no YouTube
-                    </a>
-                  </div>
-                ) : (
-                  <div className="aspect-video w-full overflow-hidden rounded-md border desk-border bg-black">
-                    <div ref={playerContainerRef} className="h-full w-full" />
-                  </div>
-                )}
-
-                {/* Practice Transport, Speed & A-B Loop */}
-                <div className="desk-card-muted p-2 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={handleTogglePlay}
-                        className="desk-btn-primary flex items-center gap-1 px-3 py-1 text-xs font-semibold"
-                      >
-                        {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                        {isPlaying ? 'Pausar' : 'Tocar'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSeekRelative(-5)}
-                        className="desk-btn flex items-center gap-0.5 px-2 py-1 text-xs"
-                        title="Voltar 5 segundos"
-                      >
-                        <SkipBack className="h-3.5 w-3.5" />
-                        -5s
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSeekRelative(5)}
-                        className="desk-btn flex items-center gap-0.5 px-2 py-1 text-xs"
-                        title="Avançar 5 segundos"
-                      >
-                        +5s
-                        <SkipForward className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playerRef.current?.seekTo(0, true);
-                          setCurrentTime(0);
-                        }}
-                        className="desk-btn p-1 desk-muted"
-                        title="Voltar ao início"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                      </button>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-xs sm:text-sm font-semibold truncate">{activeVideo.title}</h3>
+                      <p className="text-[12px] desk-muted truncate">{activeVideo.author}</p>
                     </div>
+                    <div className="desk-card-muted px-2 py-1 num text-[12px] shrink-0">
+                      {formatSeconds(currentTime)} / {formatSeconds(duration)}
+                    </div>
+                  </div>
 
-                    <div className="flex items-center gap-1">
-                      <span className="text-[12px] desk-muted mr-1">Velocidade</span>
-                      {SPEED_OPTIONS.map((rate) => (
+                  {/* Official Visible 16:9 YouTube Embed */}
+                  {embedBlocked ? (
+                    <div className="desk-card-muted aspect-video flex flex-col items-center justify-center p-6 text-center gap-3">
+                      <img
+                        src={getYouTubeThumbnailUrl(activeVideo.videoId)}
+                        alt={activeVideo.title}
+                        className="w-48 rounded border desk-border"
+                      />
+                      <p className="text-xs desk-muted max-w-sm">
+                        O dono deste vídeo desabilitou a reprodução incorporada fora do YouTube.
+                      </p>
+                      <a
+                        href={`https://www.youtube.com/watch?v=${activeVideo.videoId}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="desk-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Abrir no YouTube
+                      </a>
+                    </div>
+                  ) : (
+                    <div className="aspect-video w-full overflow-hidden rounded-md border desk-border bg-black">
+                      <div ref={playerContainerRef} className="h-full w-full" />
+                    </div>
+                  )}
+
+                  {/* Practice Transport, Speed & A-B Loop */}
+                  <div className="desk-card-muted p-2 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1">
                         <button
-                          key={rate}
                           type="button"
-                          onClick={() => handleChangeSpeed(rate)}
-                          className={`px-2 py-0.5 rounded num text-[12px] border ${
-                            Math.abs(playbackRate - rate) < 0.01
-                              ? 'desk-btn-accent font-semibold'
-                              : 'desk-btn desk-muted'
-                          }`}
+                          onClick={handleTogglePlay}
+                          className="desk-btn-primary flex items-center gap-1 px-3 py-1 text-xs font-semibold"
                         >
-                          {rate}x
+                          {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                          {isPlaying ? 'Pausar' : 'Tocar'}
                         </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Loop A-B Controls */}
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t desk-border-subtle text-xs">
-                    <span className="desk-muted font-medium">Loop A-B:</span>
-                    <button
-                      type="button"
-                      onClick={() => setPointA(currentTime)}
-                      className="desk-btn px-2 py-0.5 num text-[12px]"
-                    >
-                      A: {pointA !== null ? formatSeconds(pointA) : '--:--'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (pointA !== null && currentTime > pointA + 0.3) {
-                          setPointB(currentTime);
-                          setLoopEnabled(true);
-                        } else {
-                          setPointB(currentTime);
-                        }
-                      }}
-                      className="desk-btn px-2 py-0.5 num text-[12px]"
-                    >
-                      B: {pointB !== null ? formatSeconds(pointB) : '--:--'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={pointA === null || pointB === null || pointB <= pointA}
-                      onClick={() => setLoopEnabled((v) => !v)}
-                      className={`flex items-center gap-1 px-2.5 py-0.5 text-[12px] font-medium disabled:opacity-40 ${
-                        loopEnabled ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
-                      }`}
-                    >
-                      <Repeat className="h-3 w-3" />
-                      {loopEnabled ? 'Loop Ativo' : 'Ativar Loop'}
-                    </button>
-                    {(pointA !== null || pointB !== null) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPointA(null);
-                          setPointB(null);
-                          setLoopEnabled(false);
-                        }}
-                        className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
-                      >
-                        Limpar
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="desk-card-muted aspect-video flex flex-col items-center justify-center p-6 text-center gap-2">
-                <Tv className="h-10 w-10 opacity-60" style={{ color: 'var(--danger)' }} />
-                <p className="text-sm font-semibold">Cole um link do YouTube acima para começar</p>
-                <p className="text-xs desk-muted max-w-md">
-                  O vídeo toca usando o Player oficial do YouTube com controle de velocidade (`0.5x–1.5x`) e
-                  Loop A-B para estudar trechos repetidamente — tudo salvo localmente sem banco de dados.
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* Support Fretboard for Jamming Along */}
-          <div className="desk-card p-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Guitar className="h-4 w-4" style={{ color: 'var(--accent)' }} />
-                <span className="text-xs font-semibold">Braço Virtual de Apoio</span>
-                {audioState.pitch && (
-                  <span
-                    className="rounded px-1.5 py-0.5 num text-[12px] font-semibold"
-                    style={{ backgroundColor: 'var(--success-soft)', color: 'var(--success)' }}
-                  >
-                    Mic: {audioState.pitch.noteName} ({audioState.pitch.frequency.toFixed(0)} Hz)
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                <select
-                  aria-label="Tônica da escala de apoio"
-                  value={scaleRootPc}
-                  onChange={(e) => setScaleRootPc(Number(e.target.value))}
-                  className="desk-input px-2 py-0.5 text-[12px]"
-                >
-                  {PITCH_CLASS_LABELS.map((item) => (
-                    <option key={item.pc} value={item.pc}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Escala de apoio"
-                  value={scaleId}
-                  onChange={(e) => setScaleId(e.target.value)}
-                  className="desk-input px-2 py-0.5 text-[12px]"
-                >
-                  {SCALES_AND_ARPEGGIOS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.ptName}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => setShowFretboard((v) => !v)}
-                  className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
-                >
-                  {showFretboard ? 'Ocultar' : 'Mostrar'}
-                </button>
-              </div>
-            </div>
-
-            {showFretboard && (
-              <Fretboard
-                tuning={tuning}
-                orientation={orientation}
-                showNoteNames={showNoteNames}
-                maxFret={15}
-                scaleNotes={scaleNotes}
-                detectedMidi={audioState.pitch?.midi ?? null}
-              />
-            )}
-          </div>
-        </div>
-
-        {/* Right: Search Results / Local History + Cifra Notes */}
-        <div className="lg:col-span-5 space-y-3">
-          <div className="desk-card p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold">
-                <History className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-                <span>{searchResults ? 'Resultados da Busca' : 'Histórico Local (Miniaturas)'}</span>
-              </div>
-              {searchResults && (
-                <button
-                  type="button"
-                  onClick={() => setSearchResults(null)}
-                  className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
-                >
-                  Ver Histórico
-                </button>
-              )}
-            </div>
-
-            {/* Quick search presets */}
-            <div className="flex flex-wrap gap-1">
-              {QUICK_SEARCH_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    setInputValue(preset.query);
-                    if (apiKey.trim()) {
-                      void handleSubmit(undefined, preset.query);
-                    } else {
-                      window.open(
-                        `https://www.youtube.com/results?search_query=${encodeURIComponent(preset.query)}`,
-                        '_blank',
-                        'noreferrer'
-                      );
-                    }
-                  }}
-                  className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
-                  title={apiKey.trim() ? 'Buscar aqui' : 'Abrir busca no YouTube em nova aba'}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
-              {listToDisplay.length === 0 ? (
-                <p className="text-xs desk-muted py-4 text-center">
-                  Seus vídeos abertos aparecem aqui automaticamente com miniatura (armazenados apenas neste navegador).
-                </p>
-              ) : (
-                listToDisplay.map((item) => {
-                  const selected = activeVideo?.videoId === item.videoId;
-                  return (
-                    <div
-                      key={item.videoId}
-                      className="flex items-center gap-2 rounded-md border p-1.5 transition-colors"
-                      style={
-                        selected
-                          ? { backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)' }
-                          : { backgroundColor: 'var(--surface-2)', borderColor: 'var(--border)' }
-                      }
-                    >
-                      <button
-                        type="button"
-                        onClick={() => void handleLoadVideoById(item.videoId, item)}
-                        className="flex items-center gap-2 flex-1 min-w-0 text-left"
-                      >
-                        <img
-                          src={item.thumbnailUrl || getYouTubeThumbnailUrl(item.videoId)}
-                          alt={item.title}
-                          className="h-11 w-20 rounded object-cover shrink-0 border desk-border"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-medium truncate">{item.title}</p>
-                          <p className="text-[12px] desk-muted truncate">{item.author}</p>
-                        </div>
-                      </button>
-
-                      {!searchResults && (
+                        <button
+                          type="button"
+                          onClick={() => handleSeekRelative(-5)}
+                          className="desk-btn flex items-center gap-0.5 px-2 py-1 text-xs"
+                          title="Voltar 5 segundos"
+                        >
+                          <SkipBack className="h-3.5 w-3.5" />
+                          -5s
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSeekRelative(5)}
+                          className="desk-btn flex items-center gap-0.5 px-2 py-1 text-xs"
+                          title="Avançar 5 segundos"
+                        >
+                          +5s
+                          <SkipForward className="h-3.5 w-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
-                            const next = recentVideos.filter((v) => v.videoId !== item.videoId);
-                            setRecentVideos(next);
-                            localStorage.setItem('basslab-yt-recent-v1', JSON.stringify(next));
+                            playerRef.current?.seekTo(0, true);
+                            setCurrentTime(0);
                           }}
-                          title="Remover do histórico"
-                          className="desk-btn p-1 desk-dim"
+                          className="desk-btn p-1 desk-muted"
+                          title="Voltar ao início"
                         >
-                          <Trash2 className="h-3 w-3" />
+                          <RotateCcw className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <span className="text-[12px] desk-muted mr-1">Velocidade</span>
+                        {SPEED_OPTIONS.map((rate) => (
+                          <button
+                            key={rate}
+                            type="button"
+                            onClick={() => handleChangeSpeed(rate)}
+                            className={`px-2 py-0.5 rounded num text-[12px] border ${
+                              Math.abs(playbackRate - rate) < 0.01
+                                ? 'desk-btn-accent font-semibold'
+                                : 'desk-btn desk-muted'
+                            }`}
+                          >
+                            {rate}x
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Loop A-B Controls */}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t desk-border-subtle text-xs">
+                      <span className="desk-muted font-medium">Loop A-B:</span>
+                      <button
+                        type="button"
+                        onClick={() => setPointA(currentTime)}
+                        className="desk-btn px-2 py-0.5 num text-[12px]"
+                      >
+                        A: {pointA !== null ? formatSeconds(pointA) : '--:--'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (pointA !== null && currentTime > pointA + 0.3) {
+                            setPointB(currentTime);
+                            setLoopEnabled(true);
+                          } else {
+                            setPointB(currentTime);
+                          }
+                        }}
+                        className="desk-btn px-2 py-0.5 num text-[12px]"
+                      >
+                        B: {pointB !== null ? formatSeconds(pointB) : '--:--'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pointA === null || pointB === null || pointB <= pointA}
+                        onClick={() => setLoopEnabled((v) => !v)}
+                        className={`flex items-center gap-1 px-2.5 py-0.5 text-[12px] font-medium disabled:opacity-40 ${
+                          loopEnabled ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
+                        }`}
+                      >
+                        <Repeat className="h-3 w-3" />
+                        {loopEnabled ? 'Loop Ativo' : 'Ativar Loop'}
+                      </button>
+                      {(pointA !== null || pointB !== null) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPointA(null);
+                            setPointB(null);
+                            setLoopEnabled(false);
+                          }}
+                          className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
+                        >
+                          Limpar
                         </button>
                       )}
                     </div>
-                  );
-                })
+                  </div>
+                </>
+              ) : (
+                <div className="desk-card-muted aspect-video flex flex-col items-center justify-center p-6 text-center gap-2">
+                  <Tv className="h-10 w-10 opacity-60" style={{ color: 'var(--danger)' }} />
+                  <p className="text-sm font-semibold">Cole um link do YouTube acima para começar</p>
+                </div>
+              )}
+            </div>
+
+            {/* Support Fretboard for Jamming Along */}
+            <div className="desk-card p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Guitar className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                  <span className="text-xs font-semibold">Braço Virtual de Apoio</span>
+                  {audioState.pitch && (
+                    <span
+                      className="rounded px-1.5 py-0.5 num text-[12px] font-semibold"
+                      style={{ backgroundColor: 'var(--success-soft)', color: 'var(--success)' }}
+                    >
+                      Mic: {audioState.pitch.noteName} ({audioState.pitch.frequency.toFixed(0)} Hz)
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Tônica da escala de apoio"
+                    value={scaleRootPc}
+                    onChange={(e) => setScaleRootPc(Number(e.target.value))}
+                    className="desk-input px-2 py-0.5 text-[12px]"
+                  >
+                    {PITCH_CLASS_LABELS.map((item) => (
+                      <option key={item.pc} value={item.pc}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Escala de apoio"
+                    value={scaleId}
+                    onChange={(e) => setScaleId(e.target.value)}
+                    className="desk-input px-2 py-0.5 text-[12px]"
+                  >
+                    {SCALES_AND_ARPEGGIOS.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.ptName}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setShowFretboard((v) => !v)}
+                    className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
+                  >
+                    {showFretboard ? 'Ocultar' : 'Mostrar'}
+                  </button>
+                </div>
+              </div>
+
+              {showFretboard && (
+                <Fretboard
+                  tuning={tuning}
+                  orientation={orientation}
+                  showNoteNames={showNoteNames}
+                  maxFret={15}
+                  scaleNotes={scaleNotes}
+                  detectedMidi={audioState.pitch?.midi ?? null}
+                />
               )}
             </div>
           </div>
+        }
+        second={
+          <div className="space-y-3">
+            <div className="desk-card p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <History className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                  <span>{searchResults ? 'Resultados da Busca' : 'Histórico'}</span>
+                </div>
+                {searchResults && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchResults(null)}
+                    className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
+                  >
+                    Ver Histórico
+                  </button>
+                )}
+              </div>
 
-          {/* Per-video Cifra & Notes */}
-          <div className="desk-card p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold">Cifra / Anotações do Vídeo</span>
-              <span className="text-[12px] desk-dim">Salvo por vídeo no navegador</span>
+              {/* Quick search presets */}
+              <div className="flex flex-wrap gap-1">
+                {QUICK_SEARCH_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setInputValue(preset.query);
+                      if (apiKey.trim()) {
+                        void handleSubmit(undefined, preset.query);
+                      } else {
+                        window.open(
+                          `https://www.youtube.com/results?search_query=${encodeURIComponent(preset.query)}`,
+                          '_blank',
+                          'noreferrer'
+                        );
+                      }
+                    }}
+                    className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
+                    title={apiKey.trim() ? 'Buscar aqui' : 'Abrir busca no YouTube em nova aba'}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
+                {listToDisplay.length === 0 ? (
+                  <p className="text-xs desk-muted py-4 text-center">
+                    Os vídeos que você abrir aparecem aqui.
+                  </p>
+                ) : (
+                  listToDisplay.map((item) => {
+                    const selected = activeVideo?.videoId === item.videoId;
+                    return (
+                      <div
+                        key={item.videoId}
+                        className="flex items-center gap-2 rounded-md border p-1.5 transition-colors"
+                        style={
+                          selected
+                            ? { backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)' }
+                            : { backgroundColor: 'var(--surface-2)', borderColor: 'var(--border)' }
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() => void handleLoadVideoById(item.videoId, item)}
+                          className="flex items-center gap-2 flex-1 min-w-0 text-left"
+                        >
+                          <img
+                            src={item.thumbnailUrl || getYouTubeThumbnailUrl(item.videoId)}
+                            alt={item.title}
+                            className="h-11 w-20 rounded object-cover shrink-0 border desk-border"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-medium truncate">{item.title}</p>
+                            <p className="text-[12px] desk-muted truncate">{item.author}</p>
+                          </div>
+                        </button>
+
+                        {!searchResults && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = recentVideos.filter((v) => v.videoId !== item.videoId);
+                              setRecentVideos(next);
+                              localStorage.setItem('basslab-yt-recent-v1', JSON.stringify(next));
+                            }}
+                            title="Remover do histórico"
+                            className="desk-btn p-1 desk-dim"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
-            <textarea
-              rows={8}
-              value={videoNotes}
-              onChange={(e) => handleSaveNotes(e.target.value)}
-              placeholder={'Ex.:\n[Intro]\nG   Em   C   D\n\n[Refrão]\nG   B7   Em   C'}
-              className="desk-input w-full p-2.5 font-mono text-xs leading-relaxed"
-            />
-            <button
-              type="button"
-              onClick={handleSendNotesToSimulator}
-              className="desk-btn-primary flex w-full items-center justify-center gap-1.5 py-1.5 text-xs font-semibold"
-            >
-              <Guitar className="h-3.5 w-3.5" />
-              Estudar Cifra no Simulador
-            </button>
+
+            {/* Per-video Cifra & Notes */}
+            <div className="desk-card p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold">Cifra / Anotações do Vídeo</span>
+              </div>
+              <textarea
+                rows={8}
+                value={videoNotes}
+                onChange={(e) => handleSaveNotes(e.target.value)}
+                placeholder={'Ex.:\n[Intro]\nG   Em   C   D\n\n[Refrão]\nG   B7   Em   C'}
+                className="desk-input w-full p-2.5 font-mono text-xs leading-relaxed"
+              />
+              <button
+                type="button"
+                onClick={handleSendNotesToSimulator}
+                className="desk-btn-primary flex w-full items-center justify-center gap-1.5 py-1.5 text-xs font-semibold"
+              >
+                <Guitar className="h-3.5 w-3.5" />
+                Estudar Cifra no Simulador
+              </button>
+            </div>
           </div>
-        </div>
-      </div>
+        }
+      />
     </div>
   );
 };

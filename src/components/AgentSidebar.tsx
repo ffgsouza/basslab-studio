@@ -31,10 +31,10 @@ import {
 } from '../ai/bassTeacher';
 import { BassTuning, PlayableSong } from '../music/types';
 import { AIConfigPanel } from './AIConfigPanel';
+import { HelpButton } from './HelpButton';
 
 interface AgentSidebarProps {
   isOpen: boolean;
-  width: number;
   onClose: () => void;
   openConfigSignal: number;
   tuning: BassTuning;
@@ -59,7 +59,6 @@ const QUICK_PROMPTS = [
 
 export const AgentSidebar: React.FC<AgentSidebarProps> = ({
   isOpen,
-  width,
   onClose,
   openConfigSignal,
   tuning,
@@ -193,16 +192,21 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
   const renderSidebar = (mobile: boolean) => (
     <aside
       aria-label="Professor de Contrabaixo IA"
-      style={mobile ? undefined : { width: `${width}px` }}
       className={`desk-surface flex h-full shrink-0 flex-col border-l ${
-        mobile ? 'w-[360px] max-w-[92vw]' : ''
+        mobile ? 'w-[360px] max-w-[92vw]' : 'w-[var(--agent-w)]'
       }`}
     >
       {/* Header */}
       <div className="desk-panel-header flex h-9 shrink-0 items-center justify-between px-3">
         <div className="flex items-center gap-1.5 text-xs font-semibold">
           <Bot className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-          <span>Professor IA</span>
+          <span className="whitespace-nowrap">Professor IA</span>
+          <HelpButton title="Professor de Contrabaixo ao Vivo">
+            <p>
+              O professor acompanha sua afinação, os acertos e erros no braço e a música aberta agora. Peça uma
+              análise, a explicação de uma escala ou um novo groove para praticar.
+            </p>
+          </HelpButton>
         </div>
 
         <div className="flex items-center gap-1">
@@ -306,16 +310,6 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
         {messages.length === 0 ? (
           <div className="space-y-3 pt-1">
-            <div className="desk-card-muted p-3 text-xs leading-relaxed">
-              <p className="font-semibold mb-1" style={{ color: 'var(--accent)' }}>
-                Professor de Contrabaixo ao Vivo
-              </p>
-              <p className="desk-muted">
-                Estou acompanhando sua afinação, acertos/erros no braço e a música aberta agora. Peça uma
-                análise, explicação de escala ou um novo groove para praticar.
-              </p>
-            </div>
-
             <div className="space-y-1.5">
               <span className="block text-[10px] font-semibold uppercase tracking-wider desk-dim">
                 Sugestões rápidas

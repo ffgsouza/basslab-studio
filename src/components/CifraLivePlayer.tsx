@@ -32,6 +32,7 @@ import { buildParsedCifraFromChords } from '../music/midiChordDetector';
 import { midiToNoteName, midiToPtNoteName } from '../music/tuning';
 import { BassTuning, PlayableSong } from '../music/types';
 import { DrumLoopControl } from './DrumLoopControl';
+import { HelpButton } from './HelpButton';
 import { HandFretboard } from './hands/HandFretboard';
 import { SpeedControl } from './SpeedControl';
 
@@ -406,10 +407,17 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
             <h3 className="text-sm sm:text-base font-semibold truncate max-w-[280px] sm:max-w-md">
               {song.title}
             </h3>
+            <HelpButton title="Player ao vivo">
+              <p>
+                Escute a harmonia e a linha de baixo e acompanhe a rolagem automática em tempo real, com as posições
+                para {tuning.name}.
+              </p>
+              <p>
+                <strong>Modo Palco</strong> esconde o editor e deixa só o player. Toque num acorde, numa nota ou na
+                barra de progresso para ir até aquele ponto.
+              </p>
+            </HelpButton>
           </div>
-          <p className="text-[12px] desk-muted mt-0.5">
-            Escute a harmonia + linha de baixo e acompanhe a rolagem automática em tempo real ({tuning.shortLabel})
-          </p>
         </div>
 
         <div className="flex items-center gap-1.5">
