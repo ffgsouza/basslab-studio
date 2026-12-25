@@ -14,6 +14,7 @@ import {
   AIConfigState,
   AIProviderId,
   getMaskedKeySuffix,
+  KEYLESS_PROVIDERS,
   listProviderModels,
   PROVIDER_HINTS,
   PROVIDER_KEY_LINKS,
@@ -22,6 +23,7 @@ import {
   SUGGESTED_MODELS,
   testAIConnection,
 } from '../ai/aiClient';
+import { ChatGPTAccountBox } from './ChatGPTAccountBox';
 
 interface AIConfigPanelProps {
   config: AIConfigState;
@@ -51,6 +53,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
   const keyLink = PROVIDER_KEY_LINKS[provider];
 
   const resolvedKeyForAction = (): string => {
+    if (provider === 'chatgpt') return '';
     const typed = apiKeyInput.trim();
     if (typed) return typed;
     if (sameProviderAsSaved) return config.apiKey;
@@ -87,7 +90,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
     try {
       if (!model.trim()) throw new Error('Escolha ou digite um modelo.');
       const effectiveKey = resolvedKeyForAction();
-      if (provider !== 'custom' && provider !== 'server' && !effectiveKey) {
+      if (!KEYLESS_PROVIDERS.includes(provider) && !effectiveKey) {
         throw new Error(`Cole a chave da API do ${PROVIDER_NAMES[provider]}.`);
       }
       if (provider === 'custom' && !baseUrl.trim()) {
@@ -148,7 +151,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
             Provedor e Modelo de IA
           </h3>
           <p className="text-[11px] desk-muted mt-0.5">
-            Servidor BassLab (chave protegida), OpenRouter, Gemini, OpenAI, Claude, MiniMax ou Proxy Local/Ollama. Chaves próprias ficam salvas apenas neste navegador.
+            Servidor BassLab (chave protegida), login do ChatGPT, OpenRouter, Gemini, OpenAI, Claude, MiniMax ou Proxy Local/Ollama. Chaves próprias ficam salvas apenas neste navegador.
           </p>
         </div>
 
@@ -194,15 +197,15 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
           <label htmlFor="ai-model" className="block text-[11px] font-medium desk-muted mb-1">
             Modelo
           </label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <input
               id="ai-model"
               type="text"
               list="basslab-ai-models"
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              placeholder="Ex.: google/gemini-2.5-flash ou anthropic/claude-sonnet-4"
-              className="desk-input flex-1 px-2.5 py-1.5 font-mono text-xs"
+              placeholder="Ex.: google/gemini-2.5-flash ou claude-sonnet-5-6"
+              className="desk-input flex-1 min-w-[10rem] px-2.5 py-1.5 font-mono text-xs"
             />
             <button
               type="button"
@@ -236,7 +239,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
         <div className="desk-card-muted p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="ai-baseurl" className="text-[11px] font-medium">
-              URL Base (OpenAI-compatível — Ollama, LM Studio ou Bridge de Assinatura)
+              URL Base (OpenAI-compatível: Ollama, LM Studio ou outro servidor local)
             </label>
             <div className="flex flex-wrap gap-1.5 text-[11px]">
               <button
@@ -278,6 +281,12 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
 
       {/* Row 2: API Key & Daily Limit */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+        {provider === 'chatgpt' ? (
+          <div className="md:col-span-8">
+            <span className="block text-[11px] font-medium desk-muted mb-1">Conta do ChatGPT</span>
+            <ChatGPTAccountBox />
+          </div>
+        ) : (
         <div className="md:col-span-8">
           <label htmlFor="ai-key" className="block text-[11px] font-medium desk-muted mb-1">
             {provider === 'server'
@@ -325,6 +334,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
             </p>
           )}
         </div>
+        )}
 
         <div className="md:col-span-4">
           <label htmlFor="ai-limit" className="block text-[11px] font-medium desk-muted mb-1">

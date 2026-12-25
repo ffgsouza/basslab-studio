@@ -26,6 +26,7 @@ npm run dev
 Outros comandos:
 
 ```bash
+npm run local  # App no PC com login do ChatGPT/Codex (docs/login-contas-ia.md)
 npm run test   # Executa os testes unitários (Vitest)
 npm run build  # Verifica TypeScript e gera o bundle em dist/
 ```

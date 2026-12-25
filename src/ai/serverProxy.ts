@@ -23,7 +23,7 @@ export interface AIProxyEnv {
   AI_MODEL?: string;
   /** "true" permite que o front escolha o modelo; senão o servidor usa sempre AI_MODEL. */
   AI_ALLOW_CLIENT_MODEL?: string;
-  /** Teto de tokens de saída por chamada (padrão 1400). */
+  /** Teto de tokens de saída por chamada (padrão 1400). Com anthropic, somam-se 4096 para o raciocínio. */
   AI_MAX_TOKENS?: string;
   /** Código de acesso opcional. Se definido, o front precisa enviar o mesmo valor. */
   BASSLAB_ACCESS_TOKEN?: string;
@@ -98,7 +98,7 @@ interface ProxyRequestBody {
   maxTokens?: unknown;
 }
 
-function parseMessages(raw: unknown): ChatMessage[] | null {
+export function parseMessages(raw: unknown): ChatMessage[] | null {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_MESSAGES) return null;
   const out: ChatMessage[] = [];
   for (const m of raw) {
