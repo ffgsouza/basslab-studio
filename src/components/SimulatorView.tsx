@@ -40,13 +40,15 @@ import {
 import { getScaleById, mapScaleToFretboard, SCALES_AND_ARPEGGIOS } from '../music/scales';
 import { midiToNoteName, midiToPtNoteName, PITCH_CLASS_LABELS } from '../music/tuning';
 import { countBars, loopLengthBeats, sliceSongToBars } from '../music/practice';
-import { BassTuning, PlayableSong } from '../music/types';
+import { BassTuning, PlayableSong, SongNote } from '../music/types';
 import { DrumLoopControl } from './DrumLoopControl';
 import { ContextualAIButton } from './ContextualAIButton';
-import { Fretboard } from './Fretboard';
+import { HandFretboard } from './hands/HandFretboard';
 import { SpeedControl } from './SpeedControl';
 
 type PracticeMode = 'guided' | 'playalong' | 'free';
+
+const NO_NOTES: SongNote[] = [];
 
 const TRAINER_START_SPEED = 0.7;
 const TRAINER_STEP = 0.05;
@@ -767,7 +769,11 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
       </div>
 
       {/* Braço do instrumento: o centro da tela */}
-      <Fretboard
+      <HandFretboard
+        notes={mode === 'free' ? NO_NOTES : song.notes}
+        currentIndex={currentIndex}
+        isPlaying={isPlaying}
+        secPerBeat={60 / (song.bpm * speedMultiplier)}
         tuning={tuning}
         orientation={orientation}
         showNoteNames={showNoteNames}
