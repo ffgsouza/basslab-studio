@@ -184,7 +184,7 @@ export function useExercisePlayer(
       const latency = audioInputManager.getLatencySec();
       const done: Record<number, NoteStatus> = {};
       pending = pending.filter((p) => {
-        if (now < p.expected + latency + p.window.after + 0.06) return true;
+        if (now < p.expected + latency + p.window.after + 0.11) return true;
         const frames = audioInputManager.getPitchFrames(p.expected + latency - 0.5, now);
         const verdict = judgeNote(frames, p.midi, p.expected, latency, p.window, {
           octaveTolerant: settingsRef.current.octaveTolerant,

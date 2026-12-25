@@ -18,7 +18,7 @@ interface TechniqueTabProps {
   ref?: React.Ref<TechniqueTabHandle>;
 }
 
-const LEFT = 34;
+const LEFT = 50;
 const RIGHT = 14;
 const SYMBOL_Y = 14;
 const TOP = 40;
@@ -110,6 +110,16 @@ export const TechniqueTab: React.FC<TechniqueTabProps> = ({
             </text>
             <line x1={LEFT} x2={width - 4} y1={yOf(s.index)} y2={yOf(s.index)} stroke="var(--border)" strokeWidth={0.8 + s.gaugePx * 0.25} />
           </g>
+        ))}
+
+        {[
+          ['mão', 22],
+          ['dedo', 37],
+          ['tempo', 52],
+        ].map(([label, dy]) => (
+          <text key={label} x={8} y={bottom + Number(dy)} fontSize={10.5} fill="var(--text-dim)">
+            {label}
+          </text>
         ))}
 
         {Array.from({ length: totalBeats + 1 }, (_, b) => {

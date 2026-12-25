@@ -116,6 +116,11 @@ describe('medição pelo microfone', () => {
     expect(judgeNote(run(36, 0.2, 1.6), 36, 1, 0.1, win, opts)).toEqual({ heard: true, timing: null });
   });
 
+  it('não aceita a altura que aparece só de passagem na troca de nota', () => {
+    const passing = [...run(36, 0.5, 1.1), ...run(38, 1.1, 1.13), ...run(39, 1.133, 1.6)];
+    expect(judgeNote(passing, 38, 1, 0.1, win, opts).heard).toBe(false);
+  });
+
   it('acusa nota ausente', () => {
     expect(judgeNote(run(41, 0.2, 1.6), 36, 1, 0.1, win, opts).heard).toBe(false);
   });

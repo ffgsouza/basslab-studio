@@ -94,6 +94,9 @@ export function writtenMidi(string: StringName, fret: number): number {
   return STANDARD_MIDI[string] + fret;
 }
 
+/** Articulações em que a altura ouvida não é, o tempo todo, a da casa. */
+const NOT_FRETTED_PITCH: ReadonlySet<Articulation> = new Set(['harmonic', 'bend', 'vibrato']);
+
 const SONG_TECHNIQUE: Partial<Record<Articulation, NoteTechnique>> = {
   slap: 'slap',
   pop: 'pop',
@@ -103,12 +106,12 @@ const SONG_TECHNIQUE: Partial<Record<Articulation, NoteTechnique>> = {
 };
 
 /**
- * Converte para o formato do Simulador. Devolve null quando o exercício tem ghost note ou
- * harmônico: o modo guiado espera ouvir a altura exata da casa em cada nota, e travaria
- * numa nota sem altura definida.
+ * Converte para o formato do Simulador. Devolve null quando o exercício tem ghost note,
+ * harmônico, bend ou vibrato: o modo guiado espera a altura exata da casa em cada nota, e
+ * travaria ou acusaria erro onde a técnica está certa.
  */
 export function exerciseToSong(exercise: ResolvedExercise, techniqueName: string): PlayableSong | null {
-  if (exercise.notes.some((n) => isGhost(n.art) || n.art === 'harmonic')) return null;
+  if (exercise.notes.some((n) => isGhost(n.art) || NOT_FRETTED_PITCH.has(n.art))) return null;
   return {
     id: `tecnica-${exercise.id}`,
     title: `${techniqueName}: ${exercise.title}`,

@@ -5,11 +5,13 @@ import { BassLabStore } from '../curriculum/progressStore';
 import { BassTuning, PlayableSong } from '../music/types';
 import { TECHNIQUES } from '../techniques/catalog';
 import { exerciseToSong, isGhost, lowStringFretShift, resolveExercise } from '../techniques/exercise';
+import { exerciseHands } from '../techniques/hands';
 import { getTechniqueProgress, recordExerciseAccuracy, setTechniqueMastered } from '../techniques/progress';
 import { Technique, TechniqueExercise, TechniqueGroup } from '../techniques/types';
 import { useExercisePlayer } from '../techniques/useExercisePlayer';
 import { ContextualAIButton } from './ContextualAIButton';
 import { Fretboard } from './Fretboard';
+import { HandFretboard } from './hands/HandFretboard';
 import { SpeedControl } from './SpeedControl';
 import { TechniqueMeter } from './TechniqueMeter';
 import { TechniqueTab, TechniqueTabHandle } from './TechniqueTab';
@@ -62,12 +64,14 @@ interface ExercisePanelProps extends Omit<TechniquesViewProps, 'store' | 'onAskA
   technique: Technique;
   exercise: TechniqueExercise;
   best: number;
+  latencyCalibrated: boolean;
 }
 
 const ExercisePanel: React.FC<ExercisePanelProps> = ({
   technique,
   exercise,
   best,
+  latencyCalibrated,
   tuning,
   orientation,
   showNoteNames,
@@ -105,6 +109,21 @@ const ExercisePanel: React.FC<ExercisePanelProps> = ({
   const mark = (n: typeof current) =>
     n && !isGhost(n.art) ? { stringIndex: n.stringIndex, fret: n.fret, finger: n.finger } : null;
   const maxFretUsed = Math.max(...resolved.notes.map((n) => n.fret));
+  const hands = useMemo(() => exerciseHands(resolved.notes), [resolved]);
+  const board = {
+    tuning,
+    orientation,
+    showNoteNames,
+    maxFret: maxFretUsed > 12 ? 15 : 12,
+    targetPosition: mark(current),
+    nextPosition: mark(next),
+  };
+
+  // Dispara a vibração da corda e o movimento da mão a cada nota
+  const [pluck, setPluck] = useState<{ stringIndex: number; fret: number; midi: number; tick: number } | null>(null);
+  useEffect(() => {
+    setPluck(current ? { stringIndex: current.stringIndex, fret: current.fret, midi: current.midi, tick: performance.now() } : null);
+  }, [current]);
 
   const toggleEvaluation = async () => {
     if (evaluate) {
@@ -173,7 +192,7 @@ const ExercisePanel: React.FC<ExercisePanelProps> = ({
           }}
         />
         <p className="px-1 pb-1 text-xs desk-dim">
-          Abaixo das cordas: mão que toca, dedo da mão esquerda e tempo do compasso. Toque numa nota para ouvi-la.
+          Mão: quem faz soar a nota. Dedo: mão esquerda. Toque numa nota para ouvi-la.
         </p>
       </div>
 
@@ -185,6 +204,9 @@ const ExercisePanel: React.FC<ExercisePanelProps> = ({
               : 'Nenhuma nota deste exercício pôde ser avaliada neste andamento.'}
           </p>
           {lastResult.timing && <p className="mt-1 desk-muted">Tempo: {lastResult.timing}.</p>}
+          {lastResult.timing && !latencyCalibrated && (
+            <p className="mt-1 desk-muted">A latência deste aparelho ainda não foi calibrada, então o tempo é aproximado. Calibre em Afinador.</p>
+          )}
           {lastResult.skipped > 0 && (
             <p className="mt-1 desk-muted">
               {lastResult.skipped} não avaliadas: ghost notes ou notas curtas demais para o detector.
@@ -195,14 +217,19 @@ const ExercisePanel: React.FC<ExercisePanelProps> = ({
       {best > 0 && !lastResult && <p className="mt-2 text-xs desk-muted">Seu melhor resultado aqui: {best}% das notas avaliadas.</p>}
 
       <div className="mt-3">
-        <Fretboard
-          tuning={tuning}
-          orientation={orientation}
-          showNoteNames={showNoteNames}
-          maxFret={maxFretUsed > 12 ? 15 : 12}
-          targetPosition={mark(current)}
-          nextPosition={mark(next)}
-        />
+        {hands ? (
+          <HandFretboard
+            notes={hands.notes}
+            pluckingSteps={hands.plucking}
+            currentIndex={Math.max(0, currentIndex)}
+            isPlaying={isPlaying && currentIndex >= 0}
+            secPerBeat={60 / (exercise.bpm * speed)}
+            externalPluck={pluck}
+            {...board}
+          />
+        ) : (
+          <Fretboard externalPluck={pluck} {...board} />
+        )}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
@@ -212,7 +239,7 @@ const ExercisePanel: React.FC<ExercisePanelProps> = ({
           </button>
         ) : (
           <span className="desk-muted">
-            Este exercício só toca aqui: o modo guiado do Simulador espera a altura exata de cada casa e travaria nas notas sem altura definida ou nos harmônicos.
+            Este exercício só toca aqui: o modo guiado do Simulador espera a altura exata de cada casa e acusaria erro nas ghost notes, nos harmônicos, nos bends e no vibrato.
           </span>
         )}
       </div>
@@ -225,20 +252,11 @@ export const TechniquesView: React.FC<TechniquesViewProps> = (props) => {
   const [techniqueId, setTechniqueId] = useState(TECHNIQUES[0].id);
   const [exerciseIdx, setExerciseIdx] = useState(0);
   const topRef = useRef<HTMLDivElement | null>(null);
-  const firstRender = useRef(true);
 
   const technique = TECHNIQUES.find((t) => t.id === techniqueId) ?? TECHNIQUES[0];
   const exercise = technique.exercises[exerciseIdx] ?? technique.exercises[0];
   const mastered = getTechniqueProgress(store, technique.id).completed;
   const masteredCount = TECHNIQUES.filter((t) => getTechniqueProgress(store, t.id).completed).length;
-
-  useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
-      return;
-    }
-    topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [techniqueId]);
 
   return (
     <div className="@container space-y-3">
@@ -262,6 +280,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = (props) => {
                     onClick={() => {
                       setTechniqueId(t.id);
                       setExerciseIdx(0);
+                      topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }}
                     className={`flex min-h-10 items-center gap-1.5 px-3 text-sm font-medium ${
                       t.id === technique.id ? 'desk-btn-accent' : 'desk-btn'
@@ -330,6 +349,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = (props) => {
           {...props}
           technique={technique}
           exercise={exercise}
+          latencyCalibrated={store.preferences.latencyMs !== null}
           best={getTechniqueProgress(store, exercise.id).bestAccuracy}
         />
       </section>

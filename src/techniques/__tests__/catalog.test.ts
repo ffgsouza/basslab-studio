@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { remapSongToTuning } from '../../music/fingering';
+import { planFrettingHand } from '../../music/handPlan';
 import { BASS_TUNINGS } from '../../music/tuning';
 import { TECHNIQUES } from '../catalog';
 import { BEATS_PER_BAR, exerciseToSong, harmonicSemitones, isLegato, resolveExercise } from '../exercise';
+import { exerciseHands } from '../hands';
 import { TechniqueExercise } from '../types';
 
 const tunings = Object.values(BASS_TUNINGS);
@@ -67,12 +69,12 @@ describe('catálogo de técnicas', () => {
     }
   });
 
-  it('o Simulador mantém corda e casa, e não recebe ghost note nem harmônico', () => {
+  it('o Simulador mantém corda e casa, e só recebe notas com a altura da casa', () => {
     for (const tuning of tunings) {
       for (const { tech, ex } of all) {
         const resolved = resolveExercise(ex, tuning);
         const song = exerciseToSong(resolved, tech);
-        const blocked = resolved.notes.some((x) => x.art.startsWith('ghost') || x.art === 'harmonic');
+        const blocked = resolved.notes.some((x) => x.art.startsWith('ghost') || ['harmonic', 'bend', 'vibrato'].includes(x.art));
         expect(song === null, ex.id).toBe(blocked);
         if (song) {
           expect(remapSongToTuning(song, tuning).notes.map((x) => [x.stringIndex, x.fret])).toEqual(
@@ -80,6 +82,18 @@ describe('catálogo de técnicas', () => {
           );
         }
       }
+    }
+  });
+
+  it('as mãos animadas seguem o dedilhado escrito', () => {
+    for (const { ex } of all) {
+      const { notes } = resolveExercise(ex, BASS_TUNINGS['4-standard']);
+      const hands = exerciseHands(notes);
+      expect(hands === null, ex.id).toBe(notes.some((x) => x.art === 'tap'));
+      if (!hands) continue;
+      expect(planFrettingHand(hands.notes).map((s) => s.finger), ex.id).toEqual(notes.map((x) => x.finger));
+      const label = { T: 'p', P: 'i', i: 'i', m: 'm' } as Record<string, string>;
+      hands.plucking?.forEach((s, i) => expect(s.finger, `${ex.id} nota ${i}`).toBe(label[notes[i].hand ?? ''] ?? null));
     }
   });
 
