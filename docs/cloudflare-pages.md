@@ -30,10 +30,10 @@ Cada branch também tem um alias fixo: `https://<branch>.<projeto>.pages.dev`.
 |---|---|---|---|
 | `AI_API_KEY` | Secret | `sk-or-...` | Chave do provedor. Nunca vai para o navegador. |
 | `AI_PROVIDER` | Text | `openrouter` | `openrouter`, `gemini`, `openai`, `anthropic` ou `minimax`. |
-| `AI_MODEL` | Text | `google/gemini-2.5-flash` | Modelo padrão do servidor. |
+| `AI_MODEL` | Text | `anthropic/claude-haiku-5.5` | Modelo padrão do servidor. |
 | `BASSLAB_ACCESS_TOKEN` | Secret | uma senha qualquer | Recomendado: sem ele, quem achar o link gasta sua cota. |
 | `AI_ALLOW_CLIENT_MODEL` | Text | `false` | `true` deixa o app escolher o modelo. |
-| `AI_MAX_TOKENS` | Text | `1400` | Teto de tokens de saída por chamada. |
+| `AI_MAX_TOKENS` | Text | `1400` | Teto de tokens do texto por chamada. No OpenRouter, o app soma até 4096 para o raciocínio do modelo. |
 
 Depois de salvar variáveis, faça um novo deploy (**Deployments > ... > Retry deployment**) para valerem.
 

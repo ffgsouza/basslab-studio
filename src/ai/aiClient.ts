@@ -32,10 +32,15 @@ export const SERVER_DEFAULT_MODEL_TOKEN = 'padrao-do-servidor';
 /** Cabeçalho com o código de acesso opcional do servidor (BASSLAB_ACCESS_TOKEN). */
 export const SERVER_ACCESS_TOKEN_HEADER = 'X-BassLab-Token';
 
+/** Modelo sugerido no OpenRouter e padrão do servidor BassLab. */
+export const OPENROUTER_DEFAULT_MODEL = 'anthropic/claude-haiku-5.5';
+/** Sugestão antiga do app, fora do ar no OpenRouter desde 2026-12-01. */
+const OPENROUTER_RETIRED_DEFAULT = 'google/gemini-2.5-flash';
+
 export const SUGGESTED_MODELS: Record<AIProviderId, string> = {
   server: SERVER_DEFAULT_MODEL_TOKEN,
   gemini: 'gemini-2.5-flash',
-  openrouter: 'google/gemini-2.5-flash',
+  openrouter: OPENROUTER_DEFAULT_MODEL,
   openai: 'gpt-4o-mini',
   anthropic: 'claude-sonnet-4-20250514',
   minimax: 'MiniMax-M2.5',
@@ -117,6 +122,9 @@ export function loadAIConfig(): AIConfigState {
     const parsed = JSON.parse(raw) as Partial<AIConfigState>;
     const today = todayIsoDate();
     const sameDay = parsed.usageDate === today;
+    if (parsed.provider === 'openrouter' && parsed.model === OPENROUTER_RETIRED_DEFAULT) {
+      parsed.model = OPENROUTER_DEFAULT_MODEL;
+    }
     return {
       ...DEFAULT_CONFIG,
       ...parsed,
@@ -330,8 +338,20 @@ export async function listProviderModels(
   return ['MiniMax-M2.5', 'MiniMax-M2.7', 'MiniMax-M2.7-highspeed'];
 }
 
+/**
+ * Folga para o raciocínio no OpenRouter: ele conta em max_tokens e, sem folga, consome o
+ * limite antes de sair texto. Só é cobrado o que o modelo de fato gera.
+ */
+export const OPENROUTER_REASONING_HEADROOM = 4096;
+
+/** Os modelos Claude atuais recusam (HTTP 400) temperature diferente do padrão. */
+function acceptsTemperature(model: string): boolean {
+  return !/(^|\/)claude-/i.test(model);
+}
+
 export interface CallAIOptions {
   temperature?: number;
+  /** Teto de tokens do texto da resposta. */
   maxTokens?: number;
 }
 
@@ -449,8 +469,8 @@ export async function callAI(
     headers,
     body: JSON.stringify({
       model,
-      temperature,
-      max_tokens: maxTokens,
+      ...(acceptsTemperature(model) ? { temperature } : {}),
+      max_tokens: cfg.provider === 'openrouter' ? maxTokens + OPENROUTER_REASONING_HEADROOM : maxTokens,
       messages: [
         { role: 'system', content: systemPrompt },
         ...messages.map((m) => ({ role: m.role, content: m.content })),
@@ -460,7 +480,14 @@ export async function callAI(
   if (!res.ok) return parseErrorResponse(res, cfg.provider);
   const json = await res.json();
   const text: string = json?.choices?.[0]?.message?.content ?? '';
-  if (!text) throw new AIError(`${PROVIDER_NAMES[cfg.provider]} retornou uma resposta vazia.`);
+  if (!text) {
+    if (json?.choices?.[0]?.finish_reason === 'length') {
+      throw new AIError(
+        `O modelo ${model} gastou todo o limite de tokens raciocinando e não chegou a responder. Tente de novo ou escolha outro modelo.`
+      );
+    }
+    throw new AIError(`${PROVIDER_NAMES[cfg.provider]} retornou uma resposta vazia.`);
+  }
   return text;
 }
 

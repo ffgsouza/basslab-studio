@@ -206,7 +206,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
               list="basslab-ai-models"
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              placeholder="Ex.: google/gemini-2.5-flash ou anthropic/claude-sonnet-4"
+              placeholder="Ex.: anthropic/claude-haiku-5.5 ou google/gemini-3.8-flash"
               className="desk-input flex-1 px-2.5 py-1.5 font-mono text-xs"
             />
             <button
