@@ -12,6 +12,7 @@ import {
   UserRound,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { bassSynth } from '../audio/bassSynth';
 import { AudioInputState, audioInputManager } from '../audio/pitchDetector';
@@ -22,6 +23,7 @@ import { TeacherAvatarId } from '../profile/teacherAvatars';
 import { useTeacherName } from '../profile/TeacherNameContext';
 import { BrandMark } from './BrandMark';
 import { HelpButton } from './HelpButton';
+import { DragHandle } from './layout/DragHandle';
 import { TeacherAvatar } from './teacher/TeacherAvatar';
 
 interface TopBarProps {
@@ -189,9 +191,23 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {showSettings && (
           <div
-            className="desk-card fixed inset-x-3 top-16 max-h-[calc(100dvh-5rem)] space-y-5 overflow-y-auto border desk-border p-4 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[360px]"
+            data-popup=""
+            className="desk-card fixed inset-x-3 top-16 flex max-h-[calc(100dvh-5rem)] flex-col overflow-hidden border desk-border sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[360px]"
             style={{ boxShadow: 'var(--shadow-dock)' }}
           >
+            <DragHandle className="flex shrink-0 items-center justify-between gap-3 py-2 pl-4 pr-2">
+              <h2 className="text-base font-semibold">Ajustes</h2>
+              <button
+                type="button"
+                onClick={() => setShowSettings(false)}
+                aria-label="Fechar"
+                title="Fechar"
+                className="desk-btn shrink-0 desk-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </DragHandle>
+            <div className="min-h-0 space-y-5 overflow-y-auto px-4 pb-4">
             <section>
               <h3 className="mb-2 text-[14px] font-semibold">Tema</h3>
               <div className="grid grid-cols-4 gap-2">
@@ -369,6 +385,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <span>{aiConfigured ? 'Configurar modelo de IA' : 'Ativar o professor'}</span>
               </button>
             </section>
+            </div>
           </div>
         )}
       </div>
