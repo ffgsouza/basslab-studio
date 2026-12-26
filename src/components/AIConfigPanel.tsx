@@ -359,7 +359,7 @@ export const AIConfigPanel: React.FC<AIConfigPanelProps> = ({
           onChange={(e) => setAutoSpeak(e.target.checked)}
           style={{ accentColor: 'var(--accent)' }}
         />
-        <span>Ler automaticamente em voz alta (pt-BR) as respostas do Professor IA</span>
+        <span>Ler automaticamente em voz alta (pt-BR) as respostas do professor</span>
       </label>
 
       {feedback && (

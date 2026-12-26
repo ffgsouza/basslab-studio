@@ -9,6 +9,7 @@ import {
   Mic,
   MicOff,
   SlidersHorizontal,
+  UserRound,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import { AudioInputState, audioInputManager } from '../audio/pitchDetector';
 import { AppThemeId } from '../curriculum/progressStore';
 import { BASS_TUNINGS } from '../music/tuning';
 import { BassConfigId } from '../music/types';
+import { useTeacherName } from '../profile/TeacherNameContext';
 import { BrandMark } from './BrandMark';
 import { HelpButton } from './HelpButton';
 
@@ -37,6 +39,7 @@ interface TopBarProps {
   agentOpen: boolean;
   onToggleAgent: () => void;
   onOpenAIConfig: () => void;
+  onOpenProfile: () => void;
   aiConfigured: boolean;
   theme: AppThemeId;
   onChangeTheme: (theme: AppThemeId) => void;
@@ -67,10 +70,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   agentOpen,
   onToggleAgent,
   onOpenAIConfig,
+  onOpenProfile,
   aiConfigured,
   theme,
   onChangeTheme,
 }) => {
+  const teacherName = useTeacherName();
   const [showSettings, setShowSettings] = useState(false);
   const [synthMuted, setSynthMuted] = useState(() => bassSynth.isMuted());
   const settingsRef = useRef<HTMLDivElement | null>(null);
@@ -171,8 +176,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={() => setShowSettings((v) => !v)}
           aria-expanded={showSettings}
-          aria-label="Ajustes de som, braço e tema"
-          title="Ajustes de som, braço e tema"
+          aria-label="Ajustes de som, braço, tema e professor"
+          title="Ajustes de som, braço, tema e professor"
           className={`flex items-center justify-center ${showSettings ? 'desk-btn-soft-accent' : 'desk-btn'}`}
         >
           <SlidersHorizontal className="h-[18px] w-[18px]" />
@@ -335,17 +340,31 @@ export const TopBar: React.FC<TopBarProps> = ({
           </div>
             </section>
 
-            <button
-              type="button"
-              onClick={() => {
-                setShowSettings(false);
-                onOpenAIConfig();
-              }}
-              className="desk-btn flex w-full items-center justify-center gap-2 px-3 text-[13px] font-semibold"
-            >
-              <Bot className="h-[18px] w-[18px]" />
-              {aiConfigured ? 'Configurar Professor IA' : 'Ativar Professor IA'}
-            </button>
+            <section className="space-y-2">
+              <h3 className="text-[14px] font-semibold">Professor e perfil</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettings(false);
+                  onOpenProfile();
+                }}
+                className="desk-btn flex w-full items-center justify-center gap-2 px-3 text-[13px] font-semibold"
+              >
+                <UserRound className="h-[18px] w-[18px]" />
+                <span>Nome do professor e seu perfil</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSettings(false);
+                  onOpenAIConfig();
+                }}
+                className="desk-btn flex w-full items-center justify-center gap-2 px-3 text-[13px] font-semibold"
+              >
+                <Bot className="h-[18px] w-[18px]" />
+                <span>{aiConfigured ? 'Configurar modelo de IA' : 'Ativar o professor'}</span>
+              </button>
+            </section>
           </div>
         )}
       </div>
@@ -354,14 +373,14 @@ export const TopBar: React.FC<TopBarProps> = ({
         type="button"
         onClick={onToggleAgent}
         aria-pressed={agentOpen}
-        aria-label="Professor IA"
-        title="Abrir ou recolher o Professor IA"
+        aria-label={teacherName}
+        title="Abrir ou recolher a conversa com o professor"
         className={`flex shrink-0 items-center justify-center gap-2 px-3 text-[13px] font-semibold ${
           agentOpen ? 'desk-btn-soft-accent' : 'desk-btn'
         }`}
       >
         <Bot className="h-[18px] w-[18px]" />
-        <span className="hidden xl:inline">Professor IA</span>
+        <span className="hidden max-w-[160px] truncate xl:inline">{teacherName}</span>
       </button>
     </header>
   );

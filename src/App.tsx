@@ -7,6 +7,7 @@ import { BassHeroGame } from './components/BassHeroGame';
 import { AppNav, AppTab } from './components/AppNav';
 import { MinigameHub } from './components/games/MinigameHub';
 import { WorkspaceLayout } from './components/layout/WorkspaceLayout';
+import { ProfileDialog } from './components/ProfileDialog';
 import { LibrarySidebar } from './components/LibrarySidebar';
 import { SimulatorView } from './components/SimulatorView';
 import { SongImporterView } from './components/SongImporterView';
@@ -22,10 +23,13 @@ import {
   recordLessonResult,
   recordSongGameScore,
   updatePreferences,
+  updateProfile,
 } from './curriculum/progressStore';
 import { remapSongToTuning } from './music/fingering';
 import { BASS_TUNINGS } from './music/tuning';
 import { BassConfigId, PlayableSong } from './music/types';
+import { rememberFacts, StudentProfile, teacherDisplayName } from './profile/studentProfile';
+import { TeacherNameContext } from './profile/TeacherNameContext';
 
 export const App: React.FC = () => {
   const [store, setStore] = useState<BassLabStore>(() => loadStore());
@@ -40,6 +44,7 @@ export const App: React.FC = () => {
   const [agentOpen, setAgentOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1600 : false
   );
+  const [profileOpen, setProfileOpen] = useState(false);
   const [openConfigSignal, setOpenConfigSignal] = useState<number>(0);
   const [pendingAIPrompt, setPendingAIPrompt] = useState<{ id: number; text: string } | null>(null);
 
@@ -187,6 +192,16 @@ export const App: React.FC = () => {
     setOpenConfigSignal((n) => n + 1);
   }, []);
 
+  const handleOpenProfile = useCallback(() => setProfileOpen(true), []);
+
+  const handleSaveProfile = useCallback((patch: Partial<StudentProfile>) => {
+    setStore((prev) => updateProfile(prev, patch));
+  }, []);
+
+  const handleRememberFacts = useCallback((facts: string[]) => {
+    setStore((prev) => updateProfile(prev, rememberFacts(prev.profile, facts)));
+  }, []);
+
   const handleAskContextualAI = useCallback((prompt: string) => {
     setAgentOpen(true);
     setPendingAIPrompt({ id: Date.now() + Math.floor(Math.random() * 1000), text: prompt });
@@ -220,6 +235,7 @@ export const App: React.FC = () => {
   );
 
   return (
+    <TeacherNameContext.Provider value={teacherDisplayName(store.profile)}>
     <div className="desk-shell flex h-dvh w-screen flex-col overflow-hidden">
       <TopBar
         songTitle={adaptedSong.title}
@@ -238,6 +254,7 @@ export const App: React.FC = () => {
         agentOpen={agentOpen}
         onToggleAgent={() => setAgentOpen((o) => !o)}
         onOpenAIConfig={handleOpenAIConfig}
+        onOpenProfile={handleOpenProfile}
         aiConfigured={isAIConfigured(aiConfig)}
         theme={activeTheme}
         onChangeTheme={(theme) => setStore((prev) => updatePreferences(prev, { theme }))}
@@ -267,6 +284,9 @@ export const App: React.FC = () => {
             openConfigSignal={openConfigSignal}
             tuning={tuning}
             telemetry={teacherTelemetry}
+            profile={store.profile}
+            onOpenProfile={handleOpenProfile}
+            onRememberFacts={handleRememberFacts}
             onLoadExercise={handleLoadImportedSong}
             onConfigChanged={setAiConfig}
             pendingPrompt={pendingAIPrompt}
@@ -385,7 +405,15 @@ export const App: React.FC = () => {
       </WorkspaceLayout>
 
       <AppNav variant="bar" activeTab={activeTab} onSelectTab={setActiveTab} />
+      {profileOpen && (
+        <ProfileDialog
+          profile={store.profile}
+          onSave={handleSaveProfile}
+          onClose={() => setProfileOpen(false)}
+        />
+      )}
     </div>
+    </TeacherNameContext.Provider>
   );
 };
 

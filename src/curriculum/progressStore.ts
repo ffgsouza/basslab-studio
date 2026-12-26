@@ -1,4 +1,5 @@
 import { BassConfigId } from '../music/types';
+import { EMPTY_PROFILE, mergeProfiles, normalizeProfile, StudentProfile } from '../profile/studentProfile';
 
 export interface LessonProgress {
   completed: boolean;
@@ -41,6 +42,7 @@ export interface BassLabStore {
   lessons: Record<string, LessonProgress>;
   songScores: Record<string, SongHighScore>;
   preferences: UserPreferences;
+  profile: StudentProfile;
 }
 
 const STORAGE_KEY = 'basslab-studio-store-v1';
@@ -58,6 +60,7 @@ const DEFAULT_STORE: BassLabStore = {
     a4Hz: 440,
     isolatedInput: false,
   },
+  profile: EMPTY_PROFILE,
 };
 
 /** Completa campos ausentes (dados antigos ou de outra versão) com os padrões. */
@@ -73,6 +76,7 @@ export function normalizeStore(parsed: Partial<BassLabStore> | null | undefined)
       ...savedPreferences,
       theme: normalizeTheme((savedPreferences as Partial<UserPreferences>).theme),
     },
+    profile: normalizeProfile(parsed?.profile),
   };
 }
 
@@ -100,7 +104,8 @@ export function exportStoreJson(store: BassLabStore, now = new Date()): string {
 
 /**
  * Lê um backup exportado. Mescla com o progresso atual mantendo o melhor resultado de cada
- * lição e música; as preferências do backup substituem as atuais.
+ * lição e música; as preferências do backup substituem as atuais, e o perfil também, onde ele
+ * vier preenchido.
  */
 export function importStoreJson(text: string, current: BassLabStore): BassLabStore {
   let parsed: unknown;
@@ -142,7 +147,12 @@ export function importStoreJson(text: string, current: BassLabStore): BassLabSto
         }
       : inc;
   }
-  const merged: BassLabStore = { lessons, songScores, preferences: incoming.preferences };
+  const merged: BassLabStore = {
+    lessons,
+    songScores,
+    preferences: incoming.preferences,
+    profile: mergeProfiles(current.profile, incoming.profile),
+  };
   saveStore(merged);
   return merged;
 }
@@ -210,6 +220,15 @@ export function updatePreferences(
   const updated: BassLabStore = {
     ...store,
     preferences: { ...store.preferences, ...patch },
+  };
+  saveStore(updated);
+  return updated;
+}
+
+export function updateProfile(store: BassLabStore, patch: Partial<StudentProfile>): BassLabStore {
+  const updated: BassLabStore = {
+    ...store,
+    profile: normalizeProfile({ ...store.profile, ...patch }),
   };
   saveStore(updated);
   return updated;

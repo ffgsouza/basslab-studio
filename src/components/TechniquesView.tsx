@@ -335,7 +335,7 @@ export const TechniquesView: React.FC<TechniquesViewProps> = (props) => {
             <div className="flex shrink-0 items-center gap-2">
               {onAskAI && (
                 <ContextualAIButton
-                  title="Perguntar ao Professor IA sobre esta técnica"
+                  about="esta técnica"
                   onClick={() =>
                     onAskAI(
                       `Estou estudando a técnica "${technique.name}" no contrabaixo (${tuning.shortLabel}), exercício "${exercise.title}" a ${exercise.bpm} BPM. Explique como corrigir os erros mais comuns e sugira uma rotina curta de estudo.`

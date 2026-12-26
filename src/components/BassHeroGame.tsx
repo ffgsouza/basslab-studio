@@ -752,7 +752,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
                     `Estou jogando "${song.title}" no Bass Hero em ${Math.round(speedMultiplier * 100)}% da velocidade (${accuracy}% de precisão, combo ${combo}x). Me dê dicas para melhorar o tempo e a coordenação neste groove.`
                   )
                 }
-                title="Pedir dicas ao Professor IA sobre esta música"
+                about="esta música"
               />
             )}
           </div>

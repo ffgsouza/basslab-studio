@@ -145,7 +145,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
               <button
                 type="button"
                 onClick={handleExport}
-                title="Baixa um arquivo com seu progresso para levar a outro aparelho"
+                title="Baixa um arquivo com seu progresso e seu perfil para levar a outro aparelho"
                 className="desk-btn flex items-center gap-1 px-2 py-1 text-[12px]"
               >
                 <Download className="h-3 w-3" /> Exportar
@@ -295,7 +295,7 @@ export const AcademyView: React.FC<AcademyViewProps> = ({
                           `Estou estudando o Módulo ${selectedLesson.number} ("${selectedLesson.title}" - nível ${selectedLesson.level}) na Academia. Explique de forma prática o objetivo (${selectedLesson.objective}) e sugira uma variação de groove para praticar.`
                         )
                       }
-                      title="Perguntar ao Professor IA sobre esta lição"
+                      about="esta lição"
                     />
                   )}
                 </div>
