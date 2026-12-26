@@ -8,6 +8,7 @@ import {
 } from '../profile/studentProfile';
 import { DEFAULT_TEACHER_AVATAR } from '../profile/teacherAvatars';
 import { HelpButton } from './HelpButton';
+import { DragHandle } from './layout/DragHandle';
 import { TeacherGallery } from './teacher/TeacherGallery';
 
 interface ProfileDialogProps {
@@ -35,6 +36,7 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({ profile, onSave, o
     <dialog
       ref={dialogRef}
       aria-labelledby={`${id}-title`}
+      data-popup=""
       className="help-dialog"
       onClose={(e) => {
         // O popup de ajuda fica dentro desta janela, e o fechamento dele também passa por aqui
@@ -46,7 +48,7 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({ profile, onSave, o
       onKeyDown={(e) => e.stopPropagation()}
     >
       <div className="flex max-h-[inherit] flex-col">
-        <div className="flex items-center justify-between gap-3 py-3 pl-5 pr-3">
+        <DragHandle className="flex shrink-0 items-center justify-between gap-3 py-3 pl-5 pr-3">
           <h2 id={`${id}-title`} className="flex items-center gap-1.5 text-base font-semibold">
             Professor e perfil
             <HelpButton title="Como o professor usa o perfil">
@@ -78,7 +80,7 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({ profile, onSave, o
           >
             <X className="h-4 w-4" />
           </button>
-        </div>
+        </DragHandle>
 
         <div className="min-h-0 space-y-4 overflow-y-auto px-5 pb-4 text-[14px]">
           <TeacherGallery

@@ -588,6 +588,41 @@ body[data-resizing] iframe {
   background-color: rgba(0, 0, 0, 0.6);
 }
 
+/* Quem tira o popup do lugar quer ver o que está atrás */
+.help-dialog[data-moved]::backdrop {
+  background-color: rgba(0, 0, 0, 0.25);
+}
+
+/* Cabeçalho que arrasta o popup */
+.drag-handle {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+.drag-handle[data-dragging] {
+  cursor: grabbing;
+}
+
+.drag-grip {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 40px;
+  height: 4px;
+  translate: -50% 0;
+  border-radius: 999px;
+  background-color: var(--scroll-thumb);
+  transition: background-color 140ms ease;
+}
+
+.drag-handle:hover > .drag-grip,
+.drag-handle[data-dragging] > .drag-grip {
+  background-color: var(--accent);
+}
+
 .help-body {
   font-size: 15px;
   font-weight: 400;
