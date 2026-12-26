@@ -81,37 +81,31 @@ function orientation(dx: number, dy: number, dz: number, roll: number, palmSide:
 
 const FINGERS = [1, 2, 3, 4] as const;
 
+/** Altura e recuo de cada dedo no ar: o mínimo sobe mais, como na mão de verdade. */
+const HOVER = { 1: [0.017, 0.009], 2: [0.02, 0.011], 3: [0.022, 0.012], 4: [0.025, 0.011] } as const;
+
+/** Pose da mão da escala numa nota. `planted` = dedos de trás que seguem apertados. */
 export function frettingGoal(
   count: StringCount,
   cue: FrettingCue | null,
-  next: FrettingCue | null,
-  pressing: boolean,
+  planted: number[] = [],
   fit = FRETTING_FIT
 ): HandGoal {
   const step: FrettingStep = cue?.step ?? { finger: 0, position: 3, span: '1-2-4', shift: false };
-  const open = step.finger === 0 && !cue?.ghost;
   const string = cue ? cue.stringIndex : 1;
 
   const tips = FINGERS.map((finger) => {
     const active = finger === step.finger && cue !== null;
     let x = pressX(restingFret(step.position, step.span, finger));
     if (finger === 3 && step.span === '1-2-4') x += 0.016;
-    let s = string;
-    let z = open ? 0.024 : 0.012;
-    if (active) {
-      x = pressX(cue.fret);
-      z = pressing ? (cue.ghost ? STRING_Z + 0.001 : 0.0032) : 0.0095;
-    } else if (next && next.fret > 0 && next.step.finger === finger && next.step.position === step.position) {
-      x = pressX(next.fret);
-      s = next.stringIndex;
-      z = 0.0095;
-    } else if (cue?.ghost && cue.fret === 0) {
-      z = STRING_Z + 0.001;
-    } else if (finger < step.finger && pressing && step.finger > 2) {
-      // Os dedos de trás apoiam a nota do anular e do mínimo
-      z = 0.0075;
-    }
-    return v(x, stringY(s, x, count) - (active ? 0 : 0.003), z);
+    if (active) x = pressX(cue.fret);
+    const y = stringY(string, x, count);
+    if (active) return v(x, y, cue.ghost ? STRING_Z + 0.001 : 0.0032);
+    if (planted.includes(finger)) return v(x, y, 0.0034);
+    // Abafando a corda solta, os dedos deitam sobre ela
+    if (cue?.ghost && cue.fret === 0) return v(x, y - 0.002, STRING_Z + 0.001);
+    const [height, back] = HOVER[finger];
+    return v(x, y - back, height);
   });
   // Dois dedos na mesma casa: o que não toca abre espaço
   if (step.finger > 0) {
@@ -159,7 +153,6 @@ export function pluckingGoal(
   count: StringCount,
   pluck: PluckStep | null,
   next: PluckStep | null,
-  struck: boolean,
   fits = { fingers: PLUCKING_FIT, slap: SLAP_FIT }
 ): HandGoal {
   const string = pluck?.stringIndex ?? 0;
@@ -183,13 +176,10 @@ export function pluckingGoal(
     };
   }
 
-  // Toque apoiado: a polpa cruza a corda e descansa na vizinha mais grave
+  // Polpa armada logo antes da corda, do lado agudo
   const tip = (finger: 'i' | 'm') => {
     const x = PLUCK_X + (finger === 'i' ? 0.01 : -0.012);
-    const active = pluck?.finger === finger && pluck.kind === 'finger';
-    const s = active || next?.finger !== finger || next.kind !== 'finger' ? string : next.stringIndex;
-    const y = stringY(s, x, count);
-    return active && struck ? v(x, y + 0.0115, 0.0005) : v(x, y - 0.0065, 0.0025);
+    return v(x, stringY(string, x, count) - 0.0065, 0.0025);
   };
   const y = stringY(string, PLUCK_X, count);
   const [kx, ky, kz, dx, dy, dz, roll] = evaluate(fits.fingers, y / 0.03, 0);
@@ -208,23 +198,4 @@ export function pluckingGoal(
     curl: { 4: [0, deg(34), deg(46)], 5: [deg(-4), deg(30), deg(42)] },
     lead: pluck?.finger === 'm' ? 3 : pluck?.finger === 'i' ? 2 : null,
   };
-}
-
-export interface StrokeOffset {
-  hand: Vector3;
-  digits: Partial<Record<Digit, Vector3>>;
-}
-
-/** Movimento seco do slap e do pop, com `progress` de 0 (ataque) a 1. */
-export function strokeOffset(pluck: PluckStep | null, progress: number): StrokeOffset | null {
-  if (pluck?.kind === 'slap') {
-    // No instante 0 o polegar está na corda; em seguida volta sozinho
-    const down = 1 - Math.min(1, progress / 0.55);
-    return { hand: v(0, 0, -0.008 * down), digits: { 1: v(0, 0, -0.0185 * down) } };
-  }
-  if (pluck?.kind === 'pop') {
-    const pull = Math.sin(Math.PI * Math.min(1, progress * 1.15));
-    return { hand: v(0, 0.004 * pull, 0.012 * pull), digits: { 2: v(0, 0.008 * pull, 0.02 * pull) } };
-  }
-  return null;
 }
