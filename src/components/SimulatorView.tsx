@@ -344,7 +344,11 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     if (!container) return;
     const activeEl = container.querySelector(`[data-note-idx="${currentIndex}"]`) as HTMLElement | null;
     if (activeEl) {
-      activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      // Só a fita anda: scrollIntoView rolaria também a tela e tiraria o braço de vista
+      const strip = container.getBoundingClientRect();
+      const note = activeEl.getBoundingClientRect();
+      const offset = note.left + note.width / 2 - (strip.left + strip.width / 2);
+      container.scrollBy({ left: offset, behavior: 'smooth' });
     }
   }, [currentIndex]);
 
