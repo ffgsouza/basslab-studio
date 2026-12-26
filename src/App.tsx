@@ -52,6 +52,9 @@ export const App: React.FC = () => {
   const [openConfigSignal, setOpenConfigSignal] = useState<number>(0);
   const [pendingAIPrompt, setPendingAIPrompt] = useState<{ id: number; text: string } | null>(null);
 
+  /** Vídeo pedido pela conversa, até a aba YouTube abrir. */
+  const [requestedVideoId, setRequestedVideoId] = useState<string | null>(null);
+
   // Active study / song
   const [rawSong, setRawSong] = useState<PlayableSong>(ACADEMIC_CURRICULUM[0].song);
   const [activeLessonId, setActiveLessonId] = useState<string | null>(ACADEMIC_CURRICULUM[0].id);
@@ -211,6 +214,15 @@ export const App: React.FC = () => {
     setPendingAIPrompt({ id: Date.now() + Math.floor(Math.random() * 1000), text: prompt });
   }, []);
 
+  const handleOpenVideo = useCallback((videoId: string) => {
+    setRequestedVideoId(videoId);
+    setActiveTab('youtube');
+    // Em tela estreita a conversa cobre a área de estudo e esconderia o vídeo
+    if (window.innerWidth < 1024) setAgentOpen(false);
+  }, []);
+
+  const handleVideoRequestHandled = useCallback(() => setRequestedVideoId(null), []);
+
   const completedLessonsCount = useMemo(
     () => ACADEMIC_CURRICULUM.filter((l) => store.lessons[l.id]?.completed).length,
     [store.lessons]
@@ -294,6 +306,7 @@ export const App: React.FC = () => {
             onOpenProfile={handleOpenProfile}
             onRememberFacts={handleRememberFacts}
             onLoadExercise={handleLoadImportedSong}
+            onOpenVideo={handleOpenVideo}
             onConfigChanged={setAiConfig}
             pendingPrompt={pendingAIPrompt}
           />
@@ -365,6 +378,8 @@ export const App: React.FC = () => {
                 audioState={audioState}
                 onLoadCifraSong={handleLoadImportedSong}
                 onAskAI={handleAskContextualAI}
+                requestedVideoId={requestedVideoId}
+                onRequestHandled={handleVideoRequestHandled}
               />
             )}
 

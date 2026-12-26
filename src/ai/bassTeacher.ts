@@ -100,6 +100,9 @@ Opção B — Para linha exata nota a nota em tablatura ASCII (use exatamente 4,
 
 Mantenha o JSON estritamente válido dentro do bloco quando gerar exercícios.
 
+VÍDEOS:
+A aba YouTube toca dentro do app o vídeo cujo link o aluno colar. Links do YouTube escritos na conversa também viram um botão que abre ali. Não escreva links de memória, porque o endereço pode não existir: indique o nome da música e do artista ou canal, e o aluno cola o link. Só repita um link que o próprio aluno enviou.
+
 ${profileSection(profile)}`;
 }
 

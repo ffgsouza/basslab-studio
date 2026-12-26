@@ -1,14 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ExternalLink,
   Guitar,
   History,
-  KeyRound,
   Pause,
   Play,
   Repeat,
   RotateCcw,
-  Search,
+  Link2,
   SkipBack,
   SkipForward,
   Trash2,
@@ -21,18 +19,20 @@ import { getScaleById, mapScaleToFretboard, SCALES_AND_ARPEGGIOS } from '../musi
 import { PITCH_CLASS_LABELS } from '../music/tuning';
 import { BassTuning, PlayableSong } from '../music/types';
 import {
+  describePlayerError,
   extractYouTubeVideoId,
-  fetchYouTubeOEmbed,
+  fetchYouTubeVideo,
+  forgetYouTubeApiKey,
   formatSeconds,
   getYouTubeThumbnailUrl,
   loadRecentYouTubeVideos,
-  loadYouTubeApiKey,
   loadYouTubeNotes,
   loadYouTubeIFrameApi,
+  placeholderVideo,
+  removeRecentYouTubeVideo,
   saveRecentYouTubeVideo,
-  saveYouTubeApiKey,
   saveYouTubeNotes,
-  searchYouTubeVideos,
+  updateRecentYouTubeVideo,
   YouTubeVideoItem,
   YTPlayerInstance,
 } from '../utils/youtube';
@@ -48,15 +48,12 @@ interface YouTubeStudioViewProps {
   audioState: AudioInputState;
   onLoadCifraSong: (song: PlayableSong, destination: 'simulator' | 'minigame') => void;
   onAskAI?: (prompt: string) => void;
+  /** Vídeo pedido por outra parte do app, como um link na conversa com o professor. */
+  requestedVideoId?: string | null;
+  onRequestHandled?: () => void;
 }
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5];
-
-const QUICK_SEARCH_PRESETS = [
-  { label: 'Stand By Me bass cover', query: 'Stand By Me bass cover' },
-  { label: 'Bossa Nova backing track no bass', query: 'Bossa Nova backing track no bass' },
-  { label: 'Funk drum loop 100 bpm', query: 'Funk drum loop 100 bpm' },
-];
 
 export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
   tuning,
@@ -65,22 +62,22 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
   audioState,
   onLoadCifraSong,
   onAskAI,
+  requestedVideoId,
+  onRequestHandled,
 }) => {
   const [inputValue, setInputValue] = useState('');
-  const [apiKey, setApiKey] = useState<string>(() => loadYouTubeApiKey());
-  const [showApiConfig, setShowApiConfig] = useState(false);
   const [recentVideos, setRecentVideos] = useState<YouTubeVideoItem[]>(() =>
     loadRecentYouTubeVideos()
   );
-  const [searchResults, setSearchResults] = useState<YouTubeVideoItem[] | null>(null);
-  const [searching, setSearching] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
 
   const [activeVideo, setActiveVideo] = useState<YouTubeVideoItem | null>(() => {
     const rec = loadRecentYouTubeVideos();
     return rec[0] ?? null;
   });
-  const [embedBlocked, setEmbedBlocked] = useState(false);
+  /** Muda a cada abertura, para colar o mesmo link de novo recarregar o player. */
+  const [openCount, setOpenCount] = useState(0);
+  const [playerError, setPlayerError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -115,14 +112,23 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
       setLoopEnabled(false);
       setCurrentTime(0);
       setDuration(0);
-      setEmbedBlocked(false);
     }
   }, [activeVideo?.videoId]);
+
+  useEffect(forgetYouTubeApiKey, []);
+
+  useEffect(() => {
+    if (!requestedVideoId) return;
+    void openVideo(requestedVideoId);
+    onRequestHandled?.();
+  }, [requestedVideoId]);
 
   useEffect(() => {
     if (!activeVideo) return;
     let cancelled = false;
     let timerId: number | undefined;
+    setPlayerError(null);
+    setIsPlaying(false);
 
     const mountPlayer = async () => {
       try {
@@ -150,6 +156,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
             rel: 0,
             modestbranding: 1,
             playsinline: 1,
+            origin: window.location.origin,
           },
           events: {
             onReady: (ev) => {
@@ -164,13 +171,19 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
               setIsPlaying(state === YT.PlayerState.PLAYING);
               const d = ev.target.getDuration?.() ?? 0;
               if (d > 0) setDuration(d);
+              if (state === YT.PlayerState.ENDED) {
+                const lp = loopRef.current;
+                if (lp.loopEnabled && lp.pointA !== null) {
+                  ev.target.seekTo(lp.pointA, true);
+                } else {
+                  // Volta à capa em vez de parar nas sugestões, que abrem fora do app
+                  ev.target.cueVideoById(activeVideo.videoId);
+                }
+              }
             },
             onError: (ev) => {
               if (cancelled) return;
-              // 101 & 150 = owner disabled playback in embedded players
-              if (ev.data === 101 || ev.data === 150 || ev.data === 100) {
-                setEmbedBlocked(true);
-              }
+              setPlayerError(describePlayerError(ev.data));
             },
           },
         });
@@ -192,7 +205,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
         }, 200);
       } catch (err) {
         if (!cancelled) {
-          setStatusError(
+          setPlayerError(
             err instanceof Error ? err.message : 'Erro ao carregar Player oficial do YouTube.'
           );
         }
@@ -213,52 +226,40 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
         playerRef.current = null;
       }
     };
-  }, [activeVideo?.videoId]);
+  }, [activeVideo?.videoId, openCount]);
 
-  const handleLoadVideoById = async (videoId: string, presetItem?: YouTubeVideoItem) => {
+  const openVideo = async (videoId: string, known?: YouTubeVideoItem) => {
     setStatusError(null);
-    const meta = presetItem ?? {
-      videoId,
-      ...(await fetchYouTubeOEmbed(videoId)),
-    };
-    setActiveVideo(meta);
-    const updated = saveRecentYouTubeVideo(meta);
-    setRecentVideos(updated);
+    const initial =
+      known ?? recentVideos.find((v) => v.videoId === videoId) ?? placeholderVideo(videoId);
+    setActiveVideo(initial);
+    setOpenCount((n) => n + 1);
+    setRecentVideos(saveRecentYouTubeVideo(initial));
+
+    if (initial.title !== placeholderVideo(videoId).title) return;
+    const meta = await fetchYouTubeVideo(videoId);
+    setActiveVideo((current) => (current?.videoId === videoId ? meta : current));
+    setRecentVideos(updateRecentYouTubeVideo(meta));
   };
 
-  const handleSubmit = async (e?: React.FormEvent, explicitInput?: string) => {
-    e?.preventDefault();
-    const text = (explicitInput ?? inputValue).trim();
-    if (!text) return;
-    setStatusError(null);
+  const openLink = (text: string): boolean => {
+    const videoId = extractYouTubeVideoId(text);
+    if (!videoId) return false;
+    setInputValue('');
+    void openVideo(videoId);
+    return true;
+  };
 
-    const directId = extractYouTubeVideoId(text);
-    if (directId) {
-      setSearchResults(null);
-      await handleLoadVideoById(directId);
-      return;
-    }
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputValue.trim() || openLink(inputValue)) return;
+    setStatusError(
+      'Isto não é um link de vídeo do YouTube. No YouTube, toque em Compartilhar, depois em Copiar link, e cole aqui.'
+    );
+  };
 
-    if (!apiKey.trim()) {
-      setShowApiConfig(true);
-      setStatusError(
-        'Cole um link direto do YouTube para abrir na hora, ou informe uma chave gratuita da YouTube Data API v3 em "API Busca" para pesquisar por nome aqui dentro.'
-      );
-      return;
-    }
-
-    setSearching(true);
-    try {
-      const results = await searchYouTubeVideos(text, apiKey);
-      setSearchResults(results);
-      if (results.length === 0) {
-        setStatusError('Nenhum vídeo encontrado para essa busca.');
-      }
-    } catch (err) {
-      setStatusError(err instanceof Error ? err.message : 'Erro ao buscar vídeos.');
-    } finally {
-      setSearching(false);
-    }
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    if (openLink(e.clipboardData.getData('text'))) e.preventDefault();
   };
 
   const handleChangeSpeed = (rate: number) => {
@@ -320,11 +321,6 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
     return mapScaleToFretboard(scaleRootPc, activeScaleDef, tuning, 15);
   }, [showFretboard, activeScaleDef, scaleRootPc, tuning]);
 
-  const listToDisplay = searchResults ?? recentVideos;
-  const externalSearchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(
-    inputValue.trim() || 'bass backing track'
-  )}`;
-
   return (
     <div className="space-y-3">
       {/* Top Search / Direct Link Bar */}
@@ -342,10 +338,15 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                 <p>
                   Toque em <strong>A</strong> no começo do trecho e em <strong>B</strong> no fim. O loop liga sozinho.
                 </p>
-                <h3>Busca por nome</h3>
+                <h3>Como pegar o link</h3>
                 <p>
-                  Para buscar aqui dentro, cadastre em <strong>API Busca</strong> uma chave da YouTube Data API v3. A
-                  cota grátis é de 10 mil unidades por dia, e a chave fica só neste navegador.
+                  No YouTube, toque em <strong>Compartilhar</strong> e em <strong>Copiar link</strong>. Ao colar aqui,
+                  o vídeo abre sozinho.
+                </p>
+                <h3>Sem sair do app</h3>
+                <p>
+                  Use os botões do BassLab abaixo do vídeo. O título e o logotipo dentro do player são do YouTube e
+                  levam para lá se forem tocados. Vídeos com reprodução externa bloqueada pelo dono não tocam aqui.
                 </p>
                 <h3>O que fica guardado</h3>
                 <p>Histórico, cifras e anotações ficam só neste navegador, separados por vídeo.</p>
@@ -353,28 +354,6 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
             </div>
 
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setShowApiConfig((v) => !v)}
-              className={`flex items-center gap-1 px-2.5 py-1 text-xs font-medium ${
-                showApiConfig ? 'desk-btn-soft-accent' : 'desk-btn desk-muted'
-              }`}
-              title="Configurar chave gratuita da YouTube Data API v3 (salva apenas neste navegador)"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              API Busca
-            </button>
-
-            <a
-              href={externalSearchUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="desk-btn flex items-center gap-1 px-2.5 py-1 text-xs font-medium"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              Pesquisar no YouTube
-            </a>
-
             {onAskAI && (
               <ContextualAIButton
                 onClick={() =>
@@ -394,41 +373,28 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
           </div>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-wrap gap-2">
+        <form onSubmit={handleSubmit} className="flex flex-wrap gap-2">
           <div className="relative flex-1 min-w-[220px]">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 desk-dim" />
+            <Link2 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 desk-dim" />
             <input
               type="text"
+              inputMode="url"
+              autoComplete="off"
+              aria-label="Link do vídeo do YouTube"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
-              placeholder="Cole o link do YouTube (ex.: https://youtu.be/...) ou digite uma busca..."
+              onPaste={handlePaste}
+              placeholder="Cole aqui o link do vídeo (https://youtu.be/...)"
               className="desk-input w-full pl-8 pr-3 py-1.5 text-xs"
             />
           </div>
           <button
             type="submit"
-            disabled={searching}
-            className="desk-btn-primary px-4 py-1.5 text-xs font-semibold shrink-0 disabled:opacity-50"
+            className="desk-btn-primary px-4 py-1.5 text-xs font-semibold shrink-0"
           >
-            {searching ? 'Buscando...' : 'Abrir / Buscar'}
+            Abrir vídeo
           </button>
         </form>
-
-        {showApiConfig && (
-          <div className="desk-card-muted p-2.5 flex flex-wrap items-center gap-2 text-xs">
-            <span className="desk-muted">Chave da YouTube Data API v3:</span>
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => {
-                setApiKey(e.target.value);
-                saveYouTubeApiKey(e.target.value);
-              }}
-              placeholder="AIza..."
-              className="desk-input flex-1 min-w-[200px] px-2.5 py-1 num text-xs"
-            />
-          </div>
-        )}
 
         {statusError && (
           <div
@@ -472,34 +438,33 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                   </div>
 
                   {/* Official Visible 16:9 YouTube Embed */}
-                  {embedBlocked ? (
-                    <div className="desk-card-muted aspect-video flex flex-col items-center justify-center p-6 text-center gap-3">
-                      <img
-                        src={getYouTubeThumbnailUrl(activeVideo.videoId)}
-                        alt={activeVideo.title}
-                        className="w-48 rounded border desk-border"
-                      />
-                      <p className="text-xs desk-muted max-w-sm">
-                        O dono deste vídeo desabilitou a reprodução incorporada fora do YouTube.
-                      </p>
-                      <a
-                        href={`https://www.youtube.com/watch?v=${activeVideo.videoId}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="desk-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold"
+                  <div
+                    className={`aspect-video w-full overflow-hidden rounded-md border desk-border bg-black ${
+                      playerError ? 'hidden' : ''
+                    }`}
+                  >
+                    <div ref={playerContainerRef} className="h-full w-full" />
+                  </div>
+                  {playerError && (
+                    <div
+                      role="alert"
+                      className="desk-card-muted aspect-video flex flex-col items-center justify-center p-4 text-center gap-3"
+                    >
+                      <Tv className="h-8 w-8 opacity-60" style={{ color: 'var(--danger)' }} />
+                      <p className="text-sm max-w-sm">{playerError}</p>
+                      <button
+                        type="button"
+                        onClick={() => void openVideo(activeVideo.videoId, activeVideo)}
+                        className="desk-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium"
                       >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        Abrir no YouTube
-                      </a>
-                    </div>
-                  ) : (
-                    <div className="aspect-video w-full overflow-hidden rounded-md border desk-border bg-black">
-                      <div ref={playerContainerRef} className="h-full w-full" />
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Tentar de novo
+                      </button>
                     </div>
                   )}
 
                   {/* Practice Transport, Speed & A-B Loop */}
-                  <div className="desk-card-muted p-2 space-y-2">
+                  <div className={`desk-card-muted p-2 space-y-2 ${playerError ? 'hidden' : ''}`}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1">
                         <button
@@ -689,52 +654,17 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold">
                   <History className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-                  <span>{searchResults ? 'Resultados da Busca' : 'Histórico'}</span>
+                  <span>Histórico</span>
                 </div>
-                {searchResults && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchResults(null)}
-                    className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
-                  >
-                    Ver Histórico
-                  </button>
-                )}
-              </div>
-
-              {/* Quick search presets */}
-              <div className="flex flex-wrap gap-1">
-                {QUICK_SEARCH_PRESETS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => {
-                      setInputValue(preset.query);
-                      if (apiKey.trim()) {
-                        void handleSubmit(undefined, preset.query);
-                      } else {
-                        window.open(
-                          `https://www.youtube.com/results?search_query=${encodeURIComponent(preset.query)}`,
-                          '_blank',
-                          'noreferrer'
-                        );
-                      }
-                    }}
-                    className="desk-btn px-2 py-0.5 text-[12px] desk-muted"
-                    title={apiKey.trim() ? 'Buscar aqui' : 'Abrir busca no YouTube em nova aba'}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
               </div>
 
               <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
-                {listToDisplay.length === 0 ? (
+                {recentVideos.length === 0 ? (
                   <p className="text-xs desk-muted py-4 text-center">
                     Os vídeos que você abrir aparecem aqui.
                   </p>
                 ) : (
-                  listToDisplay.map((item) => {
+                  recentVideos.map((item) => {
                     const selected = activeVideo?.videoId === item.videoId;
                     return (
                       <div
@@ -748,7 +678,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                       >
                         <button
                           type="button"
-                          onClick={() => void handleLoadVideoById(item.videoId, item)}
+                          onClick={() => void openVideo(item.videoId, item)}
                           className="flex items-center gap-2 flex-1 min-w-0 text-left"
                         >
                           <img
@@ -762,20 +692,14 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                           </div>
                         </button>
 
-                        {!searchResults && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = recentVideos.filter((v) => v.videoId !== item.videoId);
-                              setRecentVideos(next);
-                              localStorage.setItem('basslab-yt-recent-v1', JSON.stringify(next));
-                            }}
-                            title="Remover do histórico"
-                            className="desk-btn p-1 desk-dim"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => setRecentVideos(removeRecentYouTubeVideo(item.videoId))}
+                          title="Remover do histórico"
+                          className="desk-btn p-1 desk-dim"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
                       </div>
                     );
                   })
