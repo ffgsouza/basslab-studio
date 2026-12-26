@@ -33,6 +33,7 @@ import { DrumLoopControl } from './DrumLoopControl';
 import { ContextualAIButton } from './ContextualAIButton';
 import { HelpButton } from './HelpButton';
 import { IsolatedInputToggle } from './IsolatedInputToggle';
+import { DragHandle } from './layout/DragHandle';
 import { SplitPane } from './layout/SplitPane';
 import { SpeedControl } from './SpeedControl';
 import { CANVAS_FONT, getStageColors, STAGE_BACKGROUND } from './stage';
@@ -863,11 +864,13 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
 
             {/* End-of-Song Summary Modal */}
             {isFinished && (
-              <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 p-4">
-                <div className="desk-card w-full max-w-md p-6 text-center ">
-                  <Award className="mx-auto h-11 w-11 mb-2" style={{ color: 'var(--accent)' }} />
-                  <h3 className="text-lg font-bold">Música Concluída!</h3>
-                  <p className="text-xs desk-muted mt-1">{song.title}</p>
+              <div data-popup-area="" className="absolute inset-0 z-30 flex items-center justify-center bg-black/70 p-4">
+                <div data-popup="" className="desk-card w-full max-w-md px-6 pb-6 text-center">
+                  <DragHandle className="-mx-6 px-6 pt-6">
+                    <Award className="mx-auto h-11 w-11 mb-2" style={{ color: 'var(--accent)' }} />
+                    <h3 className="text-lg font-bold">Música Concluída!</h3>
+                    <p className="text-xs desk-muted mt-1">{song.title}</p>
+                  </DragHandle>
 
                   <div className="my-4 flex justify-center gap-2">
                     {[1, 2, 3].map((s) => (
