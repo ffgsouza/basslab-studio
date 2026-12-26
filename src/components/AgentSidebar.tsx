@@ -3,6 +3,7 @@ import {
   Gamepad2,
   Guitar,
   Loader2,
+  Mic,
   PanelRightClose,
   Send,
   Settings2,
@@ -30,12 +31,15 @@ import {
   PracticeTelemetry,
   stripExerciseBlocksForSpeech,
 } from '../ai/bassTeacher';
+import { SPEECH_DESTINATION } from '../ai/speechToText';
 import { BassTuning, PlayableSong } from '../music/types';
 import { rememberFacts, StudentProfile, teacherDisplayName, toTeacher } from '../profile/studentProfile';
 import { DEFAULT_TEACHER_AVATAR } from '../profile/teacherAvatars';
 import { AIConfigPanel } from './AIConfigPanel';
 import { HelpButton } from './HelpButton';
 import { TeacherAvatar, TeacherMood } from './teacher/TeacherAvatar';
+import { useVoiceMessage } from './teacher/useVoiceMessage';
+import { VoiceBar } from './teacher/VoiceBar';
 
 interface AgentSidebarProps {
   isOpen: boolean;
@@ -53,6 +57,8 @@ interface AgentSidebarProps {
 
 interface UIMessage extends ChatMessage {
   id: string;
+  /** Falada pelo aluno e transcrita. */
+  spoken?: boolean;
   exercises?: GeneratedBassExercise[];
   /** Fatos sobre o aluno anotados no perfil por esta resposta. */
   remembered?: string[];
@@ -119,7 +125,31 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
     }
   }, [pendingPrompt, config, loading]);
 
+  const speechDestination = SPEECH_DESTINATION[config.provider];
+  const voice = useVoiceMessage({
+    config,
+    active: isOpen,
+    onText: (text) => void sendPrompt([input.trim(), text].filter(Boolean).join('\n'), true),
+    onError: setErrorMsg,
+  });
+
   if (!isOpen) return null;
+
+  const startVoice = () => {
+    if (!configured) {
+      setShowConfig(true);
+      setErrorMsg('Configure primeiro o provedor, modelo e chave da API.');
+      return;
+    }
+    if (!speechDestination) {
+      setErrorMsg(
+        `${PROVIDER_NAMES[config.provider]} não recebe áudio. Use o ditado do teclado do aparelho ou troque o provedor para OpenRouter, Gemini ou OpenAI.`
+      );
+      return;
+    }
+    stopSpeech();
+    void voice.start();
+  };
 
   const stopSpeech = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -147,7 +177,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
     window.speechSynthesis.speak(utter);
   };
 
-  const sendPrompt = async (promptText: string) => {
+  const sendPrompt = async (promptText: string, spoken = false) => {
     const trimmed = promptText.trim();
     if (!trimmed || loading) return;
 
@@ -162,6 +192,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       id: `u-${Date.now()}`,
       role: 'user',
       content: trimmed,
+      spoken,
     };
 
     const nextHistory = [...messages, userMsg];
@@ -177,7 +208,8 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       const systemPrompt = buildBassTeacherSystemPrompt(telemetry, profile);
       const apiMessages: ChatMessage[] = nextHistory.map((m) => ({
         role: m.role,
-        content: m.content,
+        // O professor precisa saber que um termo estranho pode ser erro de transcrição
+        content: m.spoken ? `(mensagem falada, transcrita automaticamente)\n${m.content}` : m.content,
       }));
 
       const reply = await callAI(updatedUsageCfg, systemPrompt, apiMessages);
@@ -232,6 +264,16 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
             <p>
               O professor acompanha sua afinação, os acertos e erros no braço e a música aberta agora. Peça uma
               análise, a explicação de uma escala ou um novo groove para praticar.
+            </p>
+            <h3>Falar em vez de escrever</h3>
+            <p>
+              Toque no microfone, fale por até 2 minutos e envie. A música pausa e a captura do baixo espera você
+              terminar.
+            </p>
+            <p>
+              {speechDestination
+                ? `O áudio é enviado para: ${speechDestination}, que o transforma em texto. O app não guarda a gravação.`
+                : 'O provedor configurado agora não recebe áudio. OpenRouter, Gemini e OpenAI recebem.'}
             </p>
           </HelpButton>
         </div>
@@ -412,6 +454,9 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
                       }
                 }
               >
+                {msg.spoken && (
+                  <Mic aria-label="Mensagem falada" className="mr-1.5 inline-block h-3 w-3 align-[-1px] opacity-80" />
+                )}
                 {msg.content}
 
                 {msg.role === 'assistant' && (
@@ -506,35 +551,60 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       )}
 
       {/* Composer */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void sendPrompt(input);
-        }}
-        className="flex items-end gap-1.5 border-t desk-border p-2.5"
-      >
-        <textarea
-          rows={2}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              void sendPrompt(input);
-            }
+      {voice.phase !== 'idle' ? (
+        <VoiceBar
+          phase={voice.phase}
+          recorder={voice.recorder}
+          destination={speechDestination ?? ''}
+          onSend={() => void voice.send()}
+          onCancel={() => {
+            voice.cancel();
+            setErrorMsg(null);
           }}
-          placeholder={`Pergunte ${toTeacher(teacherName)}...`}
-          className="desk-input flex-1 resize-none px-2.5 py-1.5 text-xs"
+          onChooseDevice={voice.chooseDevice}
         />
-        <button
-          type="submit"
-          disabled={loading || !input.trim()}
-          className="desk-btn-accent flex h-9 w-9 shrink-0 items-center justify-center disabled:opacity-40"
-          title="Enviar mensagem"
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void sendPrompt(input);
+          }}
+          className="flex items-end gap-1.5 border-t desk-border p-2.5"
         >
-          <Send className="h-4 w-4" />
-        </button>
-      </form>
+          <textarea
+            rows={2}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void sendPrompt(input);
+              }
+            }}
+            placeholder={`Pergunte ${toTeacher(teacherName)}...`}
+            className="desk-input flex-1 resize-none px-2.5 py-1.5 text-xs"
+          />
+          <button
+            type="button"
+            onClick={startVoice}
+            onKeyDown={(e) => e.stopPropagation()}
+            disabled={loading}
+            className="desk-btn flex h-9 w-9 shrink-0 items-center justify-center disabled:opacity-40"
+            title="Falar com o professor"
+            aria-label="Falar com o professor"
+          >
+            <Mic className="h-4 w-4" />
+          </button>
+          <button
+            type="submit"
+            disabled={loading || !input.trim()}
+            className="desk-btn-accent flex h-9 w-9 shrink-0 items-center justify-center disabled:opacity-40"
+            title="Enviar mensagem"
+          >
+            <Send className="h-4 w-4" />
+          </button>
+        </form>
+      )}
     </aside>
   );
 

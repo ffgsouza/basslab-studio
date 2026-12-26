@@ -7,6 +7,7 @@ import {
   SERVER_ACCESS_TOKEN_HEADER,
   SERVER_DEFAULT_MODEL_TOKEN,
 } from './aiClient';
+import { SPEECH_DESTINATION, transcribeAudio } from './speechToText';
 
 /**
  * Lógica do intermediário de IA que roda no servidor (Cloudflare Pages Function
@@ -34,6 +35,8 @@ const UPSTREAM_PROVIDERS: AIProviderId[] = ['openrouter', 'gemini', 'openai', 'a
 const MAX_MESSAGES = 40;
 const MAX_TOTAL_CHARS = 60_000;
 const MAX_SYSTEM_CHARS = 20_000;
+/** O app envia até 2 min em WAV de 16 kHz (3,9 MB). */
+const MAX_AUDIO_BYTES = 5_000_000;
 
 type FetchFn = typeof fetch;
 
@@ -166,10 +169,49 @@ export async function handleAIProxyRequest(
     );
     return json({ text, model });
   } catch (err) {
-    const status = err instanceof AIError && err.status ? err.status : 502;
-    // 401/403 do provedor significam chave do SERVIDOR errada; não confundir com o código de acesso.
-    const mapped = status === 401 || status === 403 ? 502 : status;
-    const message = err instanceof Error ? err.message : 'Falha ao chamar o provedor de IA.';
-    return json({ error: { message } }, mapped);
+    return upstreamError(err);
   }
+}
+
+/** POST /api/transcribe: recebe um WAV e devolve o texto falado, com a chave do servidor. */
+export async function handleTranscribeRequest(
+  request: Request,
+  env: AIProxyEnv,
+  fetchImpl: FetchFn = fetch
+): Promise<Response> {
+  const denied = checkAccess(request, env);
+  if (denied) return denied;
+
+  const upstream = resolveUpstream(env);
+  if (!upstream) {
+    return json({ error: { message: 'IA do servidor não configurada (AI_PROVIDER/AI_API_KEY).' } }, 503);
+  }
+  if (!SPEECH_DESTINATION[upstream.provider]) {
+    return json({ error: { message: `O provedor do servidor (${upstream.provider}) não transcreve áudio.` } }, 501);
+  }
+  if (Number(request.headers.get('Content-Length')) > MAX_AUDIO_BYTES) {
+    return json({ error: { message: 'Áudio grande demais.' } }, 413);
+  }
+  const wav = await request.arrayBuffer();
+  if (wav.byteLength > MAX_AUDIO_BYTES) {
+    return json({ error: { message: 'Áudio grande demais.' } }, 413);
+  }
+  if (new TextDecoder().decode(wav.slice(0, 4)) !== 'RIFF') {
+    return json({ error: { message: 'Áudio inválido (WAV esperado).' } }, 400);
+  }
+
+  try {
+    const text = await transcribeAudio({ ...upstream, apiKey: env.AI_API_KEY ?? '' }, wav, fetchImpl);
+    return json({ text });
+  } catch (err) {
+    return upstreamError(err);
+  }
+}
+
+function upstreamError(err: unknown): Response {
+  const status = err instanceof AIError && err.status ? err.status : 502;
+  // 401/403 do provedor significam chave do SERVIDOR errada; não confundir com o código de acesso.
+  const mapped = status === 401 || status === 403 ? 502 : status;
+  const message = err instanceof Error ? err.message : 'Falha ao chamar o provedor de IA.';
+  return json({ error: { message } }, mapped);
 }

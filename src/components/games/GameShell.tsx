@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Heart, Mic, MicOff, Pause, Play, RotateCcw, Trophy } from 'lucide-react';
 import { AudioInputState, audioInputManager } from '../../audio/pitchDetector';
+import { usePauseForVoice } from '../../audio/voiceFocus';
 import { SongHighScore } from '../../curriculum/progressStore';
 import { BassTuning } from '../../music/types';
 import { loadSplit, saveSplit } from '../../layout/splitSizes';
@@ -113,6 +114,10 @@ export const GameShell: React.FC<GameShellProps> = ({
       </p>
     </>
   );
+
+  usePauseForVoice(() => {
+    if (phase === 'playing') onTogglePause();
+  });
 
   const handleMain = active ? onTogglePause : onStart;
   const mainRef = useRef(handleMain);

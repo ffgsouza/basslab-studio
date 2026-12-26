@@ -25,6 +25,7 @@ import {
   SCHEDULE_AHEAD_SEC,
   START_DELAY_SEC,
 } from '../audio/transport';
+import { usePauseForVoice } from '../audio/voiceFocus';
 import { ACADEMIC_CURRICULUM } from '../curriculum/academicCurriculum';
 import { midiToNoteName, midiToShortName } from '../music/tuning';
 import { BassTuning, PlayableSong, SongNote } from '../music/types';
@@ -83,6 +84,7 @@ export const BassHeroGame: React.FC<BassHeroGameProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
+  usePauseForVoice(() => setIsPlaying(false));
   const [isFinished, setIsFinished] = useState(false);
   const [speedMultiplier, setSpeedMultiplier] = useState(1.0);
   const [guideSynthOn, setGuideSynthOn] = useState(true);

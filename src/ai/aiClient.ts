@@ -191,28 +191,28 @@ export class AIError extends Error {
 
 type FetchFn = typeof fetch;
 
-/** URL do intermediário /api/ai respeitando o base do Vite. Seguro fora do Vite (Pages Function). */
-function serverProxyUrl(): string {
+/** URL de uma rota do servidor respeitando o base do Vite. Seguro fora do Vite (Pages Function). */
+function serverProxyUrl(route: string): string {
   const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
-  return `${base.endsWith('/') ? base : `${base}/`}api/ai`;
+  return `${base.endsWith('/') ? base : `${base}/`}${route}`;
 }
 
-function serverHeaders(accessToken: string, withJson: boolean): Record<string, string> {
+export function serverHeaders(accessToken: string, withJson: boolean): Record<string, string> {
   const headers: Record<string, string> = {};
   if (withJson) headers['Content-Type'] = 'application/json';
   if (accessToken.trim()) headers[SERVER_ACCESS_TOKEN_HEADER] = accessToken.trim();
   return headers;
 }
 
-async function serverFetch(fetchImpl: FetchFn, init: RequestInit): Promise<Response> {
+export async function serverFetch(fetchImpl: FetchFn, init: RequestInit, route = 'api/ai'): Promise<Response> {
   try {
-    return await fetchImpl(serverProxyUrl(), init);
+    return await fetchImpl(serverProxyUrl(route), init);
   } catch {
     throw new AIError('Não foi possível falar com o servidor BassLab. Verifique a conexão.');
   }
 }
 
-function serverUnavailable(res: Response): void {
+export function serverUnavailable(res: Response): void {
   // GitHub Pages e o `npm run dev` não têm a função /api/ai: respondem 404/405 ou HTML.
   const type = res.headers.get('Content-Type') ?? '';
   if (res.status === 404 || res.status === 405 || (res.ok && !type.includes('application/json'))) {
@@ -223,7 +223,7 @@ function serverUnavailable(res: Response): void {
   }
 }
 
-async function parseErrorResponse(res: Response, provider: AIProviderId): Promise<never> {
+export async function parseErrorResponse(res: Response, provider: AIProviderId): Promise<never> {
   if (provider === 'server') {
     let detail = '';
     try {

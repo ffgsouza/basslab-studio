@@ -27,6 +27,7 @@ import {
   splitLoopRange,
   START_DELAY_SEC,
 } from '../audio/transport';
+import { usePauseForVoice } from '../audio/voiceFocus';
 import { ParsedCifraLine, ParsedCifraResult } from '../music/cifraParser';
 import { buildParsedCifraFromChords } from '../music/midiChordDetector';
 import { midiToNoteName, midiToPtNoteName } from '../music/tuning';
@@ -56,6 +57,7 @@ export const CifraLivePlayer: React.FC<CifraLivePlayerProps> = ({
   onOpenMinigame,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
+  usePauseForVoice(() => setIsPlaying(false));
   const [speedMultiplier, setSpeedMultiplier] = useState(1.0);
   const [loopOn, setLoopOn] = useState(false);
   const [harmonyOn, setHarmonyOn] = useState(true);

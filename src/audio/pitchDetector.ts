@@ -236,6 +236,9 @@ export class AudioInputManager {
   private recordedFrames: PitchFrame[] | null = null;
   private latencySec = DEFAULT_LATENCY_SEC;
   private listeners = new Set<AudioListener>();
+  /** Microfone cedido à mensagem falada para o professor. */
+  private held = false;
+  private resumeOnRelease = false;
 
   private state: AudioInputState = {
     isListening: false,
@@ -354,7 +357,30 @@ export class AudioInputManager {
     }
   }
 
+  /** Solta o microfone para outra gravação. Para a tela, a entrada continua ligada, só que sem som. */
+  public hold(): void {
+    if (this.held) return;
+    this.held = true;
+    if (!this.state.isListening) return;
+    this.stop(false);
+    this.resumeOnRelease = true;
+    this.state.isListening = true;
+    this.emit();
+  }
+
+  /** Volta a ouvir o baixo, se estava ouvindo e o aluno não desligou nesse meio-tempo. */
+  public async release(): Promise<void> {
+    if (!this.held) return;
+    this.held = false;
+    if (this.resumeOnRelease) await this.start();
+  }
+
   public async start(deviceId?: string): Promise<void> {
+    if (this.held) {
+      // Entra em vigor quando a mensagem falada terminar
+      this.resumeOnRelease = true;
+      return;
+    }
     this.stop(false);
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -373,6 +399,11 @@ export class AudioInputManager {
       };
 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+      if (this.held) {
+        stream.getTracks().forEach((t) => t.stop());
+        this.resumeOnRelease = true;
+        return;
+      }
       this.stream = stream;
 
       // Mesmo contexto da síntese: tempos de entrada e saída no mesmo relógio
@@ -426,6 +457,7 @@ export class AudioInputManager {
   }
 
   public stop(emitChange = true): void {
+    this.resumeOnRelease = false;
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;

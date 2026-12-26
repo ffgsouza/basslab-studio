@@ -47,12 +47,14 @@ printf 'AI_API_KEY=sk-...\nAI_PROVIDER=openrouter\n' > .dev.vars   # já está n
 npx wrangler pages dev dist
 ```
 
-`npm run dev` sozinho não tem a rota `/api/ai`; lá use um provedor com chave própria.
+`npm run dev` sozinho não tem as rotas `/api/ai` e `/api/transcribe`; lá use um provedor com chave própria.
 
 ## Observações
 
 - `functions/api/ai.ts` é só o ponto de entrada; a lógica e os limites estão em `src/ai/serverProxy.ts`
   (testes em `src/ai/__tests__/serverProxy.test.ts`).
+- `/api/transcribe` transforma a mensagem falada em texto com as mesmas variáveis. Funciona com
+  `AI_PROVIDER` igual a `openrouter`, `openai` ou `gemini`; `anthropic` e `minimax` não recebem áudio.
 - Os provedores com chave própria continuam disponíveis. Nesses, a chave fica no `localStorage`
   do navegador de quem a digitou e vai direto do navegador ao provedor.
 - Login de usuários (Supabase) fica para depois; quando entrar, o código de acesso dá lugar à sessão do usuário.
