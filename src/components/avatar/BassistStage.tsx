@@ -8,9 +8,19 @@ const WIDE_PX = 640;
 const SIDE_BY_SIDE_PX = 480;
 /** Sem nota nova, a cena assenta e para de desenhar, para poupar bateria. */
 const SETTLE_MS = 1500;
-/** Quadros lentos seguidos baixam a resolução, um degrau por vez. */
-const PIXEL_RATIOS = [2, 1.5, 1];
-const SLOW_FRAME_MS = 30;
+/**
+ * Aparelho que não acompanha desce um degrau por vez: primeiro a resolução, depois
+ * as sombras. O movimento dos dedos é o que importa, então o ritmo vem antes da nitidez.
+ */
+const QUALITY = [
+  { ratio: 2, shadows: true },
+  { ratio: 1.5, shadows: true },
+  { ratio: 1.25, shadows: false },
+  { ratio: 1, shadows: false },
+];
+const SLOW_FRAME_MS = 24;
+/** Tela de 120 Hz não precisa de 120 quadros: 60 bastam e poupam bateria. */
+const MIN_FRAME_MS = 14;
 const SLOW_FRAMES = 30;
 
 interface BassistStageProps {
@@ -123,15 +133,20 @@ const BassistStage: React.FC<BassistStageProps> = ({
     const draw = (now: number) => {
       raf = 0;
       if (!loaded || !visible) return;
+      if (last && now - last < MIN_FRAME_MS) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
       const { layout: l, width: w, isPlaying: playing, ...state } = live.current;
       if (l && w > 0) {
         const elapsed = last ? now - last : 16;
-        slow = elapsed > SLOW_FRAME_MS && elapsed < 400 ? slow + 1 : 0;
-        if (slow > SLOW_FRAMES && quality < PIXEL_RATIOS.length - 1) {
+        slow = Math.max(0, slow + (elapsed > SLOW_FRAME_MS && elapsed < 400 ? 1 : -1));
+        if (slow > SLOW_FRAMES && quality < QUALITY.length - 1) {
           quality++;
           slow = 0;
         }
-        const ratio = Math.min(window.devicePixelRatio || 1, PIXEL_RATIOS[quality]);
+        const ratio = Math.min(window.devicePixelRatio || 1, QUALITY[quality].ratio);
+        scene.setShadows(QUALITY[quality].shadows);
         const nextSize = `${w}x${l.height}@${ratio}`;
         if (nextSize !== size) {
           size = nextSize;

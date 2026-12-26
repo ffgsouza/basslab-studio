@@ -1,32 +1,20 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { PluckStep } from '../../music/handPlan';
 import { BassTuning } from '../../music/types';
 import { fretX, pressX, STRING_Z, stringY } from './bassGeometry';
 import { BassModel, createBass } from './bassModel';
-import {
-  BASS_POSITION,
-  BASS_ROTATION,
-  ELBOW_HINT,
-  FrettingCue,
-  frettingGoal,
-  HandGoal,
-  pluckingGoal,
-  StrokeOffset,
-  strokeOffset,
-} from './handPlacement';
+import { HandGoal, BASS_POSITION, BASS_ROTATION, ELBOW_HINT } from './handPlacement';
+import { PerformedNote, Performance } from './handMotion';
 import { createStrap } from './strap';
 import { ArmSolution, Digit, DIGITS, HandRig, RestPose, Side } from './handRig';
 
 export interface BassistCue {
-  fretting: FrettingCue | null;
-  /** Próxima nota: o dedo já se arma sobre a corda */
-  upcoming: FrettingCue | null;
-  pressing: boolean;
-  pluck: PluckStep | null;
-  nextPluck: PluckStep | null;
-  /** Muda a cada ataque; null = mão armada, sem tocar */
+  notes: PerformedNote[];
+  /** Nota atual; -1 antes da primeira */
+  index: number;
+  isPlaying: boolean;
+  /** Muda a cada ataque; null = mãos armadas, sem tocar */
   tick: number | null;
 }
 
@@ -43,16 +31,19 @@ export interface Pane {
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const deg = THREE.MathUtils.degToRad;
 
-const STROKE_MS = 260;
-const FRETTING_TAU = 0.03;
-const PLUCKING_TAU = 0.028;
+/** Com a música correndo a trilha já é suave; parado, a mão desliza até a nota nova. */
+const PLAYING_TAU = 0.009;
+const IDLE_TAU = 0.07;
+/** Toque avulso no braço: sem aviso prévio, a mão responde rápido, mas sem salto. */
+const TOUCH_TAU = 0.022;
+const REACH_TAU = 0.045;
 const FINGERS = [1, 2, 3, 4] as const;
 const toDigit = (finger: number) => (finger + 1) as Digit;
 
 /** Posições que deslizam até o alvo com constante de tempo própria. */
 class Glide {
   private values = new Map<string, THREE.Vector3>();
-  constructor(private readonly tau: number) {}
+  constructor(public tau: number) {}
   to(key: string, goal: THREE.Vector3, dt: number): THREE.Vector3 {
     const current = this.values.get(key);
     if (!current) {
@@ -76,16 +67,19 @@ export class BassistScene {
   private right: HandRig | null = null;
   private tuning: BassTuning | null = null;
   private cue: BassistCue | null = null;
+  private performance: Performance | null = null;
   private strokeStart = -Infinity;
   /** Relógio do balanço do corpo: só anda enquanto há quadros */
   private bodyTime = 0;
-  private readonly leftGlide = new Glide(FRETTING_TAU);
-  private readonly rightGlide = new Glide(PLUCKING_TAU);
+  private readonly leftGlide = new Glide(IDLE_TAU);
+  private readonly rightGlide = new Glide(IDLE_TAU);
+  private readonly reachGlide = new Glide(REACH_TAU);
   private readonly shotGlide = new Glide(0.35);
   private readonly cameras: Record<Shot, THREE.PerspectiveCamera>;
   private readonly badges: { sprite: THREE.Sprite; digit: Digit; side: Side; active: THREE.Texture; idle: THREE.Texture }[] = [];
   private accent = new THREE.Color('#ff9142');
   private readonly contact: THREE.Mesh;
+  private readonly key = new THREE.DirectionalLight('#fff0dc', 2.6);
   private environment: THREE.Texture | null = null;
   private strap: THREE.Mesh | null = null;
   playerView = false;
@@ -105,7 +99,7 @@ export class BassistScene {
     this.scene.environment = this.environment;
     this.scene.environmentIntensity = 0.38;
 
-    const key = new THREE.DirectionalLight('#fff0dc', 2.6);
+    const key = this.key;
     key.position.set(-0.7, 1.9, 1.9);
     key.target.position.set(0.1, 0.25, 0.15);
     key.castShadow = true;
@@ -178,6 +172,7 @@ export class BassistScene {
   setTuning(tuning: BassTuning) {
     if (this.tuning?.id === tuning.id) return;
     this.tuning = tuning;
+    this.performance = null;
     if (this.bass) {
       this.bassGroup.remove(this.bass.group);
       disposeTree(this.bass.group);
@@ -193,9 +188,21 @@ export class BassistScene {
   }
 
   setCue(cue: BassistCue) {
-    if (cue.tick !== null && cue.tick !== this.cue?.tick) this.strokeStart = performance.now();
+    if (cue.notes !== this.cue?.notes) this.performance = null;
     if (cue.tick === null) this.strokeStart = -Infinity;
+    else if (cue.tick !== this.cue?.tick || cue.index !== this.cue?.index) this.strokeStart = performance.now();
     this.cue = cue;
+  }
+
+  /** Instante da música, em segundos. Espera a nota seguinte soar antes de passar por ela. */
+  private songTime(now: number): number {
+    const cue = this.cue;
+    const note = cue?.notes[cue.index];
+    if (!note) return cue?.notes[0] ? cue.notes[0].start - 0.6 : 0;
+    if (cue.tick === null || !Number.isFinite(this.strokeStart)) return note.start;
+    const time = note.start + (now - this.strokeStart) / 1000;
+    const next = cue.notes[cue.index + 1];
+    return next ? Math.min(time, Math.max(note.start, next.start - 0.002)) : time;
   }
 
   /** Etiquetas dos dedos: 1 a 4 na mão da escala; p, i, m na do ataque. */
@@ -250,60 +257,51 @@ export class BassistScene {
     return local.applyQuaternion(this.bassGroup.quaternion).normalize();
   }
 
-  private poseLeft(dt: number) {
-    const cue = this.cue?.fretting ?? null;
-    const goal = frettingGoal(this.tuning!.stringCount, cue, this.cue?.upcoming ?? null, this.cue?.pressing ?? false);
-    const arm = this.poseHand(this.left!, this.leftGlide, goal, dt, 0);
-    this.apply(arm);
+  private poseLeft(dt: number, now: number) {
+    const time = this.songTime(now);
+    const cue = this.cue!;
+    this.leftGlide.tau = cue.isPlaying ? PLAYING_TAU : IDLE_TAU;
+    this.apply(this.poseHand(this.left!, this.leftGlide, this.performance!.fretting(time), dt, 0));
 
-    const active = cue !== null && cue.step.finger > 0 && this.cue!.pressing;
+    const note = cue.notes[cue.index];
+    const active = note !== undefined && note.fretting.step.finger > 0 && time <= note.end;
     this.contact.visible = active;
-    if (active) {
-      const x = pressX(cue.fret);
-      this.contact.position.set(x, stringY(cue.stringIndex, x, this.tuning!.stringCount), STRING_Z + 0.002);
-    }
-    return active ? toDigit(cue.step.finger) : null;
+    if (!active) return null;
+    const { fret, stringIndex, step } = note.fretting;
+    const x = pressX(fret);
+    this.contact.position.set(x, stringY(stringIndex, x, this.tuning!.stringCount), STRING_Z + 0.002);
+    return toDigit(step.finger);
   }
 
   private poseRight(dt: number, now: number) {
-    const pluck = this.cue?.pluck ?? null;
-    const struck = this.cue?.tick != null;
-    const progress = Math.min(1, (now - this.strokeStart) / STROKE_MS);
-    const goal = pluckingGoal(this.tuning!.stringCount, pluck, this.cue?.nextPluck ?? null, struck);
-    // O golpe soma por cima do deslize: precisa ser seco, sem o atraso do amortecimento
-    const stroke = struck ? strokeOffset(pluck, progress) : null;
-    const arm = this.poseHand(this.right!, this.rightGlide, goal, dt, 1, stroke);
-    this.apply(arm);
+    const cue = this.cue!;
+    const pluck = cue.notes[cue.index]?.pluck ?? null;
+    const struck = cue.tick !== null;
+    this.rightGlide.tau = cue.isPlaying ? PLAYING_TAU : struck ? TOUCH_TAU : IDLE_TAU;
+    const time = this.songTime(now) - (struck ? 0 : Performance.ARMED);
+    this.apply(this.poseHand(this.right!, this.rightGlide, this.performance!.plucking(time), dt, 1));
     this.shakeStrings(struck && pluck ? pluck.stringIndex : null, now - this.strokeStart);
     if (!struck || !pluck?.finger) return null;
     return ({ p: 1, i: 2, m: 3 } as const)[pluck.finger];
   }
 
-  private poseHand(
-    rig: HandRig, glide: Glide, goal: HandGoal, dt: number, side: 0 | 1, stroke: StrokeOffset | null = null
-  ): ArmSolution {
-    const knuckles = glide.to('knuckles', goal.knuckles, dt);
-    if (stroke) knuckles.add(stroke.hand);
+  private poseHand(rig: HandRig, glide: Glide, goal: HandGoal, dt: number, side: 0 | 1): ArmSolution {
     const tips: Partial<Record<Digit, THREE.Vector3>> = {};
     for (const digit of DIGITS) {
       const target = goal.digits[digit];
-      if (!target) continue;
-      const tip = glide.to(`d${digit}`, target, dt);
-      const offset = stroke?.digits[digit];
-      if (offset) tip.add(offset);
-      tips[digit] = this.point(tip);
+      if (target) tips[digit] = this.point(glide.to(`d${digit}`, target, dt));
     }
-    const arm = rig.solveReach(
-      {
-        knuckles: this.point(knuckles),
-        direction: this.direction(glide.to('direction', goal.direction, dt)),
-        palm: this.direction(glide.to('palm', goal.palm, dt)),
-      },
-      ELBOW_HINT[side],
-      goal.lead,
-      goal.lead === null ? undefined : tips[goal.lead]
-    );
-    const relax = 1 - Math.exp(-dt / 0.06);
+    const pose = {
+      knuckles: this.point(glide.to('knuckles', goal.knuckles, dt)),
+      direction: this.direction(glide.to('direction', goal.direction, dt)),
+      palm: this.direction(glide.to('palm', goal.palm, dt)),
+    };
+    const hint = ELBOW_HINT[side];
+    // O que a mão cede para o dedo alcançar muda aos poucos, para não dar tranco na troca de dedo
+    const give = rig.reachOffset(pose, hint, goal.lead, goal.lead === null ? undefined : tips[goal.lead]);
+    pose.knuckles.add(this.reachGlide.to(`reach${side}`, give, dt));
+    const arm = rig.solveArm(pose, hint);
+    const relax = 1 - Math.exp(-dt / 0.05);
     for (const digit of DIGITS) {
       const tip = tips[digit];
       if (tip) rig.solveDigit(digit, tip, arm);
@@ -381,8 +379,8 @@ export class BassistScene {
       height = 0.7;
       from = v(-0.06, 0.12, 1);
     } else if (shot === 'fretting') {
-      const cue = this.cue?.fretting;
-      const position = cue?.step.position ?? 3;
+      const cue = this.cue;
+      const position = cue?.notes[Math.max(0, cue.index)]?.fretting.step.position ?? 3;
       const x = (fretX(position - 1) + fretX(position + 3)) / 2;
       target = this.point(this.shotGlide.to('fretting', v(x, -0.012, 0.01), dt));
       width = 0.3;
@@ -417,6 +415,11 @@ export class BassistScene {
     return { camera, scale: distance * tan };
   }
 
+  /** Sombras são o item mais caro depois da resolução. */
+  setShadows(enabled: boolean) {
+    this.key.castShadow = enabled;
+  }
+
   resize(width: number, height: number, pixelRatio: number) {
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height, false);
@@ -424,8 +427,10 @@ export class BassistScene {
 
   render(now: number, dt: number, panes: Pane[], width: number, height: number) {
     if (!this.left || !this.right || !this.tuning) return;
+    if (!this.cue) return;
+    this.performance ??= new Performance(this.cue.notes, this.tuning.stringCount);
     this.poseBody(now, dt);
-    const activeLeft = this.poseLeft(dt);
+    const activeLeft = this.poseLeft(dt, now);
     const activeRight = this.poseRight(dt, now);
     this.scene.updateMatrixWorld(true);
     if (!this.strap) this.fitStrap();
