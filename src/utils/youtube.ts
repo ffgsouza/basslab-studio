@@ -9,6 +9,7 @@ export interface YouTubeVideoItem {
 export interface YTPlayerInstance {
   playVideo: () => void;
   pauseVideo: () => void;
+  cueVideoById: (videoId: string) => void;
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   getCurrentTime: () => number;
   getDuration: () => number;
@@ -57,15 +58,14 @@ declare global {
 
 const RECENT_KEY = 'basslab-yt-recent-v1';
 const NOTES_KEY = 'basslab-yt-notes-v1';
-const API_KEY_STORAGE = 'basslab-yt-apikey-v1';
 
 export function extractYouTubeVideoId(input: string): string | null {
   const raw = input.trim();
   if (!raw) return null;
 
-  // Raw 11-char video ID
+  // ID solto de 11 caracteres. Só letras minúsculas é palavra ("contrabaixo"), não ID.
   if (/^[A-Za-z0-9_-]{11}$/.test(raw)) {
-    return raw;
+    return /^[a-z]+$/.test(raw) ? null : raw;
   }
 
   try {
@@ -101,6 +101,34 @@ export function extractYouTubeVideoId(input: string): string | null {
   return regexMatch ? regexMatch[1] : null;
 }
 
+const YOUTUBE_LINK_RE =
+  /(?:https?:\/\/)?(?:[a-z]+\.)?(?:youtube\.com|youtube-nocookie\.com|youtu\.be)\/[^\s<>()[\]"'`]+/gi;
+
+/** IDs dos vídeos do YouTube citados num texto, na ordem em que aparecem e sem repetir. */
+export function findYouTubeVideoIds(text: string): string[] {
+  const ids = (text.match(YOUTUBE_LINK_RE) ?? [])
+    .map(extractYouTubeVideoId)
+    .filter((id): id is string => id !== null);
+  return [...new Set(ids)];
+}
+
+/** Explica na tela por que o player oficial recusou o vídeo (códigos do onError da IFrame API). */
+export function describePlayerError(code: number): string {
+  switch (code) {
+    case 2:
+      return 'Este link não corresponde a um vídeo válido. Confira e cole de novo.';
+    case 100:
+      return 'Este vídeo foi removido ou é privado. Cole o link de outro vídeo.';
+    case 101:
+    case 150:
+      return 'O dono deste vídeo só permite tocar no site do YouTube. Cole o link de outra versão da música para estudar aqui.';
+    case 153:
+      return 'O YouTube não reconheceu o endereço do app. Desative extensões ou modo de privacidade que escondem a origem da página e tente de novo.';
+    default:
+      return 'O player do YouTube não conseguiu tocar este vídeo neste aparelho. Tente de novo ou cole outro link.';
+  }
+}
+
 export function getYouTubeThumbnailUrl(videoId: string): string {
   return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 }
@@ -113,14 +141,18 @@ export function formatSeconds(sec: number): string {
   return `${mins}:${String(rem).padStart(2, '0')}`;
 }
 
-export async function fetchYouTubeOEmbed(
-  videoId: string
-): Promise<{ title: string; author: string; thumbnailUrl: string }> {
-  const fallback = {
+/** Dados provisórios de um vídeo, enquanto o título não chega. */
+export function placeholderVideo(videoId: string): YouTubeVideoItem {
+  return {
+    videoId,
     title: `Vídeo YouTube (${videoId})`,
     author: 'YouTube',
     thumbnailUrl: getYouTubeThumbnailUrl(videoId),
   };
+}
+
+export async function fetchYouTubeVideo(videoId: string): Promise<YouTubeVideoItem> {
+  const fallback = placeholderVideo(videoId);
 
   try {
     const endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(
@@ -134,6 +166,7 @@ export async function fetchYouTubeOEmbed(
       thumbnail_url?: string;
     };
     return {
+      videoId,
       title: data.title?.trim() || fallback.title,
       author: data.author_name?.trim() || fallback.author,
       thumbnailUrl: data.thumbnail_url || fallback.thumbnailUrl,
@@ -141,59 +174,6 @@ export async function fetchYouTubeOEmbed(
   } catch {
     return fallback;
   }
-}
-
-export async function searchYouTubeVideos(
-  query: string,
-  apiKey: string
-): Promise<YouTubeVideoItem[]> {
-  const cleanQuery = query.trim();
-  const cleanKey = apiKey.trim();
-  if (!cleanQuery) return [];
-  if (!cleanKey) {
-    throw new Error('Informe uma chave gratuita da YouTube Data API v3 para pesquisar por nome.');
-  }
-
-  const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&q=${encodeURIComponent(
-    cleanQuery
-  )}&key=${encodeURIComponent(cleanKey)}`;
-
-  const res = await fetch(url);
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new Error(`Falha na busca do YouTube (${res.status}). ${body.slice(0, 140)}`);
-  }
-
-  const data = (await res.json()) as {
-    items?: Array<{
-      id?: { videoId?: string };
-      snippet?: {
-        title?: string;
-        channelTitle?: string;
-        thumbnails?: {
-          medium?: { url?: string };
-          high?: { url?: string };
-          default?: { url?: string };
-        };
-      };
-    }>;
-  };
-
-  return (data.items ?? [])
-    .filter((item) => Boolean(item.id?.videoId))
-    .map((item) => {
-      const videoId = item.id!.videoId!;
-      return {
-        videoId,
-        title: item.snippet?.title ?? `Vídeo ${videoId}`,
-        author: item.snippet?.channelTitle ?? 'YouTube',
-        thumbnailUrl:
-          item.snippet?.thumbnails?.medium?.url ||
-          item.snippet?.thumbnails?.high?.url ||
-          item.snippet?.thumbnails?.default?.url ||
-          getYouTubeThumbnailUrl(videoId),
-      };
-    });
 }
 
 let ytApiPromise: Promise<YTNamespace> | null = null;
@@ -226,7 +206,9 @@ export function loadYouTubeIFrameApi(): Promise<YTNamespace> {
       tag.src = 'https://www.youtube.com/iframe_api';
       tag.async = true;
       tag.onerror = () => {
+        // Sem remover a tag, a próxima tentativa esperaria um script que já falhou
         ytApiPromise = null;
+        tag.remove();
         reject(new Error('Não foi possível carregar o script oficial do YouTube.'));
       };
       document.head.appendChild(tag);
@@ -250,12 +232,27 @@ export function loadRecentYouTubeVideos(): YouTubeVideoItem[] {
 export function saveRecentYouTubeVideo(item: YouTubeVideoItem): YouTubeVideoItem[] {
   const prev = loadRecentYouTubeVideos().filter((v) => v.videoId !== item.videoId);
   const next = [{ ...item, addedAt: new Date().toISOString() }, ...prev].slice(0, 12);
+  return writeRecent(next);
+}
+
+function writeRecent(items: YouTubeVideoItem[]): YouTubeVideoItem[] {
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    localStorage.setItem(RECENT_KEY, JSON.stringify(items));
   } catch {
     // ignore storage errors
   }
-  return next;
+  return items;
+}
+
+/** Atualiza título e autor de um vídeo do histórico sem mudar a ordem. */
+export function updateRecentYouTubeVideo(item: YouTubeVideoItem): YouTubeVideoItem[] {
+  return writeRecent(
+    loadRecentYouTubeVideos().map((v) => (v.videoId === item.videoId ? { ...v, ...item } : v))
+  );
+}
+
+export function removeRecentYouTubeVideo(videoId: string): YouTubeVideoItem[] {
+  return writeRecent(loadRecentYouTubeVideos().filter((v) => v.videoId !== videoId));
 }
 
 export function loadYouTubeNotes(videoId: string): string {
@@ -280,21 +277,10 @@ export function saveYouTubeNotes(videoId: string, text: string): void {
   }
 }
 
-export function loadYouTubeApiKey(): string {
+/** A busca por chave da YouTube Data API saiu do app: apaga a chave que ficou guardada. */
+export function forgetYouTubeApiKey(): void {
   try {
-    return localStorage.getItem(API_KEY_STORAGE) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-export function saveYouTubeApiKey(key: string): void {
-  try {
-    if (!key.trim()) {
-      localStorage.removeItem(API_KEY_STORAGE);
-    } else {
-      localStorage.setItem(API_KEY_STORAGE, key.trim());
-    }
+    localStorage.removeItem('basslab-yt-apikey-v1');
   } catch {
     // ignore storage errors
   }
