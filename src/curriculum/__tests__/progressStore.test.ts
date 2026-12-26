@@ -50,6 +50,11 @@ describe('exportar e importar progresso', () => {
     expect(merged.lessons.l2.completed).toBe(true);
   });
 
+  it('leva o perfil do aluno no backup', () => {
+    const tablet = { ...base(), profile: { teacherName: 'Nina', studentName: 'Rui', story: 'Toco há 2 anos', memories: ['A'] } };
+    expect(importStoreJson(exportStoreJson(tablet), base()).profile).toEqual(tablet.profile);
+  });
+
   it('recusa arquivo que não é backup', () => {
     expect(() => importStoreJson('{"foo":1}', base())).toThrow(/backup/);
     expect(() => importStoreJson('não é json', base())).toThrow(/JSON/);

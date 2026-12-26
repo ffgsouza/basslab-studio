@@ -9,6 +9,7 @@ import {
   Settings2,
   Sparkles,
   Trash2,
+  UserRound,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -25,11 +26,13 @@ import {
 import {
   buildBassTeacherSystemPrompt,
   extractGeneratedExercises,
+  extractTeacherMemories,
   GeneratedBassExercise,
   PracticeTelemetry,
   stripExerciseBlocksForSpeech,
 } from '../ai/bassTeacher';
 import { BassTuning, PlayableSong } from '../music/types';
+import { rememberFacts, StudentProfile, teacherDisplayName, toTeacher } from '../profile/studentProfile';
 import { AIConfigPanel } from './AIConfigPanel';
 import { HelpButton } from './HelpButton';
 
@@ -39,6 +42,9 @@ interface AgentSidebarProps {
   openConfigSignal: number;
   tuning: BassTuning;
   telemetry: PracticeTelemetry;
+  profile: StudentProfile;
+  onOpenProfile: () => void;
+  onRememberFacts: (facts: string[]) => void;
   onLoadExercise: (song: PlayableSong, destination: 'simulator' | 'minigame') => void;
   onConfigChanged?: (cfg: AIConfigState) => void;
   pendingPrompt?: { id: number; text: string } | null;
@@ -47,6 +53,8 @@ interface AgentSidebarProps {
 interface UIMessage extends ChatMessage {
   id: string;
   exercises?: GeneratedBassExercise[];
+  /** Fatos sobre o aluno anotados no perfil por esta resposta. */
+  remembered?: string[];
 }
 
 const QUICK_PROMPTS = [
@@ -63,12 +71,16 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
   openConfigSignal,
   tuning,
   telemetry,
+  profile,
+  onOpenProfile,
+  onRememberFacts,
   onLoadExercise,
   onConfigChanged,
   pendingPrompt,
 }) => {
   const [config, setConfig] = useState<AIConfigState>(() => loadAIConfig());
   const configured = isAIConfigured(config);
+  const teacherName = teacherDisplayName(profile);
   const [showConfig, setShowConfig] = useState<boolean>(() => !configured);
   const [messages, setMessages] = useState<UIMessage[]>([]);
   const [input, setInput] = useState('');
@@ -154,28 +166,32 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       setConfig(updatedUsageCfg);
       onConfigChanged?.(updatedUsageCfg);
 
-      const systemPrompt = buildBassTeacherSystemPrompt(telemetry);
+      const systemPrompt = buildBassTeacherSystemPrompt(telemetry, profile);
       const apiMessages: ChatMessage[] = nextHistory.map((m) => ({
         role: m.role,
         content: m.content,
       }));
 
       const reply = await callAI(updatedUsageCfg, systemPrompt, apiMessages);
-      const exercises = extractGeneratedExercises(reply, tuning);
+      const { text, facts } = extractTeacherMemories(reply);
+      const exercises = extractGeneratedExercises(text, tuning, teacherName);
+      const remembered = rememberFacts(profile, facts).memories.filter((m) => !profile.memories.includes(m));
+      if (remembered.length > 0) onRememberFacts(remembered);
 
       const assistantMsg: UIMessage = {
         id: `a-${Date.now()}`,
         role: 'assistant',
-        content: reply,
+        content: text,
         exercises,
+        remembered,
       };
       setMessages((prev) => [...prev, assistantMsg]);
 
       if (updatedUsageCfg.autoSpeak) {
-        speakText(reply);
+        speakText(text);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Erro ao consultar o Professor IA.');
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao consultar o professor.');
     } finally {
       setLoading(false);
     }
@@ -191,16 +207,18 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
 
   const renderSidebar = (mobile: boolean) => (
     <aside
-      aria-label="Professor de Contrabaixo IA"
+      aria-label={`Conversa com ${teacherName}`}
       className={`desk-surface flex h-full shrink-0 flex-col border-l ${
         mobile ? 'w-[360px] max-w-[92vw]' : 'w-[var(--agent-w)]'
       }`}
     >
       {/* Header */}
       <div className="desk-panel-header flex h-9 shrink-0 items-center justify-between px-3">
-        <div className="flex items-center gap-1.5 text-xs font-semibold">
-          <Bot className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-          <span className="whitespace-nowrap">Professor IA</span>
+        <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold">
+          <Bot className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+          <span className="truncate" title={teacherName}>
+            {teacherName}
+          </span>
           <HelpButton title="Professor de Contrabaixo ao Vivo">
             <p>
               O professor acompanha sua afinação, os acertos e erros no braço e a música aberta agora. Peça uma
@@ -209,7 +227,17 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
           </HelpButton>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            title="Nome do professor e seu perfil"
+            aria-label="Nome do professor e seu perfil"
+            className="desk-btn p-1"
+          >
+            <UserRound className="h-3.5 w-3.5" />
+          </button>
+
           <button
             type="button"
             onClick={toggleAutoSpeak}
@@ -241,7 +269,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
           <button
             type="button"
             onClick={onClose}
-            title="Recolher painel do Professor IA"
+            title="Recolher conversa com o professor"
             className="desk-btn p-1 desk-muted"
           >
             <PanelRightClose className="h-3.5 w-3.5" />
@@ -310,6 +338,16 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
         {messages.length === 0 ? (
           <div className="space-y-3 pt-1">
+            {!profile.story && (
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                className="desk-btn-soft-accent flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs font-semibold"
+              >
+                <UserRound className="h-3.5 w-3.5 shrink-0" />
+                <span>Conte sua história {toTeacher(teacherName)}</span>
+              </button>
+            )}
             <div className="space-y-1.5">
               <span className="block text-[10px] font-semibold uppercase tracking-wider desk-dim">
                 Sugestões rápidas
@@ -365,6 +403,18 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
                   </div>
                 )}
               </div>
+
+              {msg.remembered && msg.remembered.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenProfile}
+                  title="Ver ou apagar no seu perfil"
+                  className="desk-card-muted desk-hover mt-1.5 flex max-w-[94%] items-start gap-1.5 px-2.5 py-1.5 text-left text-[11px] desk-muted"
+                >
+                  <UserRound className="mt-0.5 h-3 w-3 shrink-0" />
+                  <span>Anotado no seu perfil: {msg.remembered.join('; ')}</span>
+                </button>
+              )}
 
               {msg.exercises && msg.exercises.length > 0 && (
                 <div className="mt-1.5 w-[94%] space-y-1.5">
@@ -449,7 +499,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
               void sendPrompt(input);
             }
           }}
-          placeholder="Pergunte ao Professor de Contrabaixo..."
+          placeholder={`Pergunte ${toTeacher(teacherName)}...`}
           className="desk-input flex-1 resize-none px-2.5 py-1.5 text-xs"
         />
         <button

@@ -262,7 +262,7 @@ export const SongImporterView: React.FC<SongImporterViewProps> = ({
                     : 'Me explique como escolher o melhor estilo de linha de baixo para uma cifra ou como preparar um MP3 para converter em MIDI.'
                 )
               }
-              title="Perguntar ao Professor IA sobre esta música ou importação"
+              about="esta música ou importação"
             />
           )}
         </div>

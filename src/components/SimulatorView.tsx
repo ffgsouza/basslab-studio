@@ -950,7 +950,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                   } Me dê uma dica objetiva de técnica e digitação.`
                 )
               }
-              title="Perguntar ao Professor IA sobre este exercício"
+              about="este exercício"
             />
           )}
         </div>
@@ -1231,7 +1231,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
                     `Explique como usar a escala/arpejo "${activeScaleDef.ptName}" em ${PITCH_CLASS_LABELS.find((p) => p.pc === scaleRootPc)?.label ?? 'C'} (${activeScaleDef.intervalLabels.join(' - ')}) para criar linhas de contrabaixo e improvisar.`
                   )
                 }
-                title="Perguntar ao Professor IA sobre esta escala"
+                about="esta escala"
               />
             )}
           </div>

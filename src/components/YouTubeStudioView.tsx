@@ -383,7 +383,7 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
                       : 'Como usar melhor o Loop A-B e velocidade reduzida no YouTube para tirar linhas de contrabaixo de ouvido?'
                   )
                 }
-                title="Pedir dicas ao Professor IA sobre este vídeo"
+                about="este vídeo"
               />
             )}
           </div>

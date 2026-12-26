@@ -3,6 +3,7 @@ import { callAI, loadAIConfig, OPENROUTER_DEFAULT_MODEL, testAIConnection } from
 import {
   buildBassTeacherSystemPrompt,
   extractGeneratedExercises,
+  extractTeacherMemories,
   stripExerciseBlocksForSpeech,
 } from '../bassTeacher';
 import { BASS_TUNINGS } from '../../music/tuning';
@@ -179,5 +180,53 @@ describe('Claude Haiku 5.5 no OpenRouter', () => {
     const old = load({ provider: 'openrouter', model: 'google/gemini-2.5-flash', apiKey: 'k' });
     expect([old.model, old.apiKey]).toEqual([OPENROUTER_DEFAULT_MODEL, 'k']);
     expect(load({ provider: 'openrouter', model: 'openai/gpt-4o' }).model).toBe('openai/gpt-4o');
+  });
+});
+
+describe('professor com nome e memória do aluno', () => {
+  const telemetry = {
+    activeTab: 'simulator',
+    songTitle: 'Lição 1',
+    songSource: 'lesson',
+    bpm: 70,
+    tuningName: '4 Cordas Padrão (E-A-D-G)',
+    stringCount: 4 as const,
+    hits: 0,
+    mistakes: 0,
+    accuracy: 100,
+    completedLessonsCount: 0,
+    totalLessonsCount: 20,
+  };
+
+  it('leva nome do professor, nome, história e anotações para o prompt', () => {
+    const prompt = buildBassTeacherSystemPrompt(telemetry, {
+      teacherName: 'Nina',
+      studentName: 'Rui',
+      story: 'Toco na igreja há 2 anos.',
+      memories: ['Tem um baixo de 5 cordas'],
+    });
+    expect(prompt).toContain('Seu nome é Nina');
+    expect(prompt).toContain('- Nome: Rui');
+    expect(prompt).toContain('Toco na igreja há 2 anos.');
+    expect(prompt).toContain('- Tem um baixo de 5 cordas');
+  });
+
+  it('sem perfil, mantém a identidade padrão e pede o nome do aluno', () => {
+    const prompt = buildBassTeacherSystemPrompt(telemetry);
+    expect(prompt).toContain('Você é o Professor Virtual do BassLab Studio');
+    expect(prompt).toContain('- Nome: não informado');
+  });
+
+  it('separa o bloco de memória do texto da resposta', () => {
+    const { text, facts } = extractTeacherMemories('Boa, Rui!\n\n```basslab-memoria\n["Toca há 2 anos", 3]\n```');
+    expect(text).toBe('Boa, Rui!');
+    expect(facts).toEqual(['Toca há 2 anos']);
+  });
+
+  it('esconde bloco cortado e não devolve mensagem vazia', () => {
+    expect(extractTeacherMemories('Boa!\n```basslab-memoria\n["Toca há')).toEqual({ text: 'Boa!', facts: [] });
+    expect(extractTeacherMemories('```basslab-memoria\n["Toca há 2 anos"]\n```').text).toBe('Certo.');
+    const exercise = '```basslab-tab\n{}\n```';
+    expect(extractTeacherMemories(exercise).text).toBe(exercise);
   });
 });
