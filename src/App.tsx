@@ -29,6 +29,7 @@ import { remapSongToTuning } from './music/fingering';
 import { BASS_TUNINGS } from './music/tuning';
 import { BassConfigId, PlayableSong } from './music/types';
 import { rememberFacts, StudentProfile, teacherDisplayName } from './profile/studentProfile';
+import { DEFAULT_TEACHER_AVATAR } from './profile/teacherAvatars';
 import { TeacherNameContext } from './profile/TeacherNameContext';
 
 export const App: React.FC = () => {
@@ -256,6 +257,7 @@ export const App: React.FC = () => {
         onOpenAIConfig={handleOpenAIConfig}
         onOpenProfile={handleOpenProfile}
         aiConfigured={isAIConfigured(aiConfig)}
+        teacherAvatar={store.profile.teacherAvatar || DEFAULT_TEACHER_AVATAR}
         theme={activeTheme}
         onChangeTheme={(theme) => setStore((prev) => updatePreferences(prev, { theme }))}
       />

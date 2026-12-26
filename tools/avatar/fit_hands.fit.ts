@@ -97,7 +97,7 @@ it('mão da escala', () => {
         const step: FrettingStep = { finger, position, span, shift: false };
         const fret = position + (finger === 1 ? 0 : span === '1-2-4' ? 2 : 3);
         samples.push({
-          goal: (fit) => frettingGoal(4, { step, stringIndex, fret, ghost: false }, null, true, fit),
+          goal: (fit) => frettingGoal(4, { step, stringIndex, fret, ghost: false }, [], fit),
           weight: (d) => (d === finger + 1 ? 4 : d === 1 ? 0.6 : 0.5),
         });
       }
@@ -110,15 +110,15 @@ it('mão do ataque', () => {
   const pluck = (kind: PluckStep['kind'], finger: PluckStep['finger'], stringIndex: number): PluckStep => ({
     kind, finger, stringIndex, ghost: false, thumbRest: stringIndex < 2 ? null : 0,
   });
-  const fingers: Sample[] = [0, 1, 2, 3].flatMap((s) => [true, false].map((struck) => ({
-    goal: (fit: PlacementFit) => pluckingGoal(4, pluck('finger', 'i', s), pluck('finger', 'm', s), struck, { fingers: fit, slap: SLAP_FIT }),
+  const fingers: Sample[] = [0, 1, 2, 3].map((s) => ({
+    goal: (fit: PlacementFit) => pluckingGoal(4, pluck('finger', 'i', s), pluck('finger', 'm', s), { fingers: fit, slap: SLAP_FIT }),
     weight: () => 1.5,
-  })));
+  }));
   search('R', fingers, PLUCKING_FIT, SPANS, 2, 22000);
   const slap: Sample[] = [
     ...[0, 1, 2].map((s) => pluck('slap', 'p', s)), ...[2, 3].map((s) => pluck('pop', 'i', s)),
   ].map((p) => ({
-    goal: (fit: PlacementFit) => pluckingGoal(4, p, null, true, { fingers: PLUCKING_FIT, slap: fit }),
+    goal: (fit: PlacementFit) => pluckingGoal(4, p, null, { fingers: PLUCKING_FIT, slap: fit }),
     weight: () => 1.5,
   }));
   search('R', slap, SLAP_FIT, SPANS, 2, 18000);

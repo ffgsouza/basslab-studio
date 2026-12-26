@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BassTuning } from '../../music/types';
 import { FRET_COUNT, fretX, NECK_BACK_Z, neckHalfWidth, SCALE_LENGTH, STRING_Z, stringY } from './bassGeometry';
 
@@ -293,5 +294,37 @@ export function createBass(tuning: BassTuning): BassModel {
     return { mesh, material, color };
   });
 
+  mergeStatic(group, new Set(strings.map((s) => s.mesh)));
   return { group, strings };
+}
+
+/**
+ * Junta as peças fixas de mesmo material em uma malha só. São mais de cem peças
+ * (trastes, tarraxas, polos), e cada uma custaria uma chamada por câmera.
+ */
+function mergeStatic(group: THREE.Group, keep: Set<THREE.Mesh>) {
+  const byMaterial = new Map<THREE.Material, THREE.Mesh[]>();
+  for (const child of group.children as THREE.Mesh[]) {
+    if (keep.has(child)) continue;
+    const material = child.material as THREE.Material;
+    byMaterial.set(material, [...(byMaterial.get(material) ?? []), child]);
+  }
+  for (const [material, meshes] of byMaterial) {
+    const used = material instanceof THREE.MeshStandardMaterial && material.map ? ['position', 'normal', 'uv'] : ['position', 'normal'];
+    if ((material as THREE.MeshStandardMaterial).vertexColors) used.push('color');
+    const parts = meshes.map((mesh) => {
+      mesh.updateMatrix();
+      const part = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      for (const name of Object.keys(part.attributes)) if (!used.includes(name)) part.deleteAttribute(name);
+      return part.applyMatrix4(mesh.matrix);
+    });
+    const merged = new THREE.Mesh(mergeGeometries(parts), material);
+    merged.castShadow = merged.receiveShadow = true;
+    for (const mesh of meshes) {
+      group.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    parts.forEach((part) => part.dispose());
+    group.add(merged);
+  }
 }

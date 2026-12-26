@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Bot,
   Gamepad2,
   Guitar,
   Loader2,
@@ -33,8 +32,10 @@ import {
 } from '../ai/bassTeacher';
 import { BassTuning, PlayableSong } from '../music/types';
 import { rememberFacts, StudentProfile, teacherDisplayName, toTeacher } from '../profile/studentProfile';
+import { DEFAULT_TEACHER_AVATAR } from '../profile/teacherAvatars';
 import { AIConfigPanel } from './AIConfigPanel';
 import { HelpButton } from './HelpButton';
+import { TeacherAvatar, TeacherMood } from './teacher/TeacherAvatar';
 
 interface AgentSidebarProps {
   isOpen: boolean;
@@ -88,6 +89,8 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
 
+  /** Fala em curso: o fim de uma leitura interrompida chega depois do início da seguinte. */
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const lastConfigSignalRef = useRef(openConfigSignal);
   const lastPromptIdRef = useRef<number | null>(null);
@@ -122,6 +125,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+    utteranceRef.current = null;
     setIsSpeaking(false);
   };
 
@@ -133,8 +137,12 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
     const utter = new SpeechSynthesisUtterance(clean);
     utter.lang = 'pt-BR';
     utter.rate = 1.03;
-    utter.onend = () => setIsSpeaking(false);
-    utter.onerror = () => setIsSpeaking(false);
+    const finish = () => {
+      if (utteranceRef.current === utter) setIsSpeaking(false);
+    };
+    utter.onend = finish;
+    utter.onerror = finish;
+    utteranceRef.current = utter;
     setIsSpeaking(true);
     window.speechSynthesis.speak(utter);
   };
@@ -205,6 +213,8 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
     onConfigChanged?.(updated);
   };
 
+  const mood: TeacherMood = loading ? 'thinking' : isSpeaking ? 'speaking' : 'idle';
+
   const renderSidebar = (mobile: boolean) => (
     <aside
       aria-label={`Conversa com ${teacherName}`}
@@ -215,7 +225,6 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       {/* Header */}
       <div className="desk-panel-header flex h-9 shrink-0 items-center justify-between px-3">
         <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold">
-          <Bot className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
           <span className="truncate" title={teacherName}>
             {teacherName}
           </span>
@@ -231,8 +240,8 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
           <button
             type="button"
             onClick={onOpenProfile}
-            title="Nome do professor e seu perfil"
-            aria-label="Nome do professor e seu perfil"
+            title="Escolher professor e editar perfil"
+            aria-label="Escolher professor e editar perfil"
             className="desk-btn p-1"
           >
             <UserRound className="h-3.5 w-3.5" />
@@ -277,46 +286,61 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
         </div>
       </div>
 
-      {/* Model strip */}
-      <div className="flex items-center justify-between gap-2 border-b desk-border-subtle px-3 py-1 text-[11px] desk-muted">
-        <span className="truncate">
-          {configured ? (
-            <>
-              <span
-                className="mr-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold"
-                style={{ backgroundColor: 'var(--success-soft)', color: 'var(--success)' }}
-              >
-                ATIVO
-              </span>
-              <span className="font-mono">
-                {PROVIDER_NAMES[config.provider].split(' ')[0]} · {config.model}
-              </span>
-            </>
-          ) : (
-            <span style={{ color: 'var(--warning)' }} className="font-medium">
-              Configure uma chave API ou proxy local para conversar
-            </span>
-          )}
-        </span>
-      </div>
-
-      {/* Live Context Chips */}
-      <div className="flex flex-wrap gap-1 border-b desk-border-subtle px-2.5 py-1.5 text-[10.5px]">
-        <span className="desk-card-muted px-2 py-0.5">{tuning.shortLabel}</span>
-        <span
-          className="desk-card-muted px-2 py-0.5 truncate max-w-[165px]"
-          style={{ color: 'var(--accent)' }}
+      {/* Professor em cena, com o modelo em uso e o contexto que ele acompanha */}
+      <div className="flex shrink-0 items-start gap-3 border-b desk-border-subtle p-2.5">
+        <button
+          type="button"
+          onClick={onOpenProfile}
+          title="Trocar a aparência do professor"
+          aria-label="Trocar a aparência do professor"
+          className="shrink-0 overflow-hidden rounded-xl"
         >
-          {telemetry.songTitle}
-        </span>
-        {telemetry.currentNoteLabel && (
-          <span className="desk-card-muted px-2 py-0.5 font-mono">
-            Alvo: {telemetry.currentNoteLabel.split(' ')[0]}
-          </span>
-        )}
-        <span className="desk-card-muted px-2 py-0.5 font-mono desk-muted">
-          {telemetry.accuracy}% ({telemetry.hits}/{telemetry.hits + telemetry.mistakes})
-        </span>
+          <TeacherAvatar
+            id={profile.teacherAvatar || DEFAULT_TEACHER_AVATAR}
+            mood={mood}
+            className="h-28 w-28"
+          />
+        </button>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex items-center text-[11px] desk-muted">
+            <span className="truncate">
+              {configured ? (
+                <>
+                  <span
+                    className="mr-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold"
+                    style={{ backgroundColor: 'var(--success-soft)', color: 'var(--success)' }}
+                  >
+                    ATIVO
+                  </span>
+                  <span className="font-mono">
+                    {PROVIDER_NAMES[config.provider].split(' ')[0]} · {config.model}
+                  </span>
+                </>
+              ) : (
+                <span style={{ color: 'var(--warning)' }} className="font-medium">
+                  Configure uma chave API ou proxy local para conversar
+                </span>
+              )}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1 text-[10.5px]">
+            <span className="desk-card-muted px-2 py-0.5">{tuning.shortLabel}</span>
+            <span
+              className="desk-card-muted px-2 py-0.5 truncate max-w-[165px]"
+              style={{ color: 'var(--accent)' }}
+            >
+              {telemetry.songTitle}
+            </span>
+            {telemetry.currentNoteLabel && (
+              <span className="desk-card-muted px-2 py-0.5 font-mono">
+                Alvo: {telemetry.currentNoteLabel.split(' ')[0]}
+              </span>
+            )}
+            <span className="desk-card-muted px-2 py-0.5 font-mono desk-muted">
+              {telemetry.accuracy}% ({telemetry.hits}/{telemetry.hits + telemetry.mistakes})
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Collapsible Config Panel */}

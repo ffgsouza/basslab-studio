@@ -170,19 +170,21 @@ export class HandRig {
   }
 
   /**
-   * Braço na pose pedida, com a mão inteira cedendo o que faltar para o dedo que
-   * toca chegar ao alvo, como quem ajusta o punho para alcançar uma corda distante.
+   * Quanto a mão inteira precisa ceder para o dedo que toca chegar ao alvo, como
+   * quem ajusta o punho para alcançar uma corda distante.
    */
-  solveReach(pose: HandPose, elbowHint: Vector3, lead: Digit | null, target: Vector3 | undefined): ArmSolution {
-    let arm = this.solveArm(pose, elbowHint);
-    if (lead === null || !target) return arm;
-    const knuckles = pose.knuckles.clone();
+  reachOffset(pose: HandPose, elbowHint: Vector3, lead: Digit | null, target: Vector3 | undefined): Vector3 {
+    const offset = new Vector3();
+    if (lead === null || !target) return offset;
+    const angles: DigitAngles = [...this.angles[lead]];
     for (let i = 0; i < 4; i++) {
+      const arm = this.solveArm({ ...pose, knuckles: pose.knuckles.clone().add(offset) }, elbowHint);
       if (this.solveDigit(lead, target, arm) < 5e-4) break;
-      knuckles.add(target).sub(this.forward(lead, this.angles[lead], arm).pad);
-      arm = this.solveArm({ ...pose, knuckles }, elbowHint);
+      offset.add(target).sub(this.forward(lead, this.angles[lead], arm).pad);
     }
-    return arm;
+    // Só mede: quem dobra o dedo de verdade é a solução final
+    this.angles[lead] = angles;
+    return offset;
   }
 
   /** Rotação das três falanges e posição da polpa para um conjunto de ângulos. */

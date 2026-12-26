@@ -8,6 +8,7 @@ import {
   PluckStep,
 } from '../../music/handPlan';
 import type { BassistCue } from '../avatar/BassistScene';
+import type { PerformedNote } from '../avatar/handMotion';
 import { Fretboard } from '../Fretboard';
 import { FrettingHand, FrettingTarget, HAND_MARGIN_PX } from './FrettingHand';
 import { PluckingHand } from './PluckingHand';
@@ -146,7 +147,8 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
   const needsShift = nextNote !== undefined && fretting[currentIndex + 1].position !== fretting[currentIndex]?.position;
   useEffect(() => {
     setTimedPhase(null);
-    if (!isPlaying || !note || !prefs.fretting) return;
+    // O baixista 3D tem a própria linha do tempo; as fases são das mãos 2D
+    if (!isPlaying || !note || !prefs.fretting || has3d) return;
     const enter = (next: 'released' | 'reaching') => () => setTimedPhase({ key: noteKey, phase: next });
     const timers = [window.setTimeout(enter('released'), note.durationBeats * secPerBeat * 1000)];
     if (nextNote) {
@@ -155,7 +157,7 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
       timers.push(window.setTimeout(enter('reaching'), Math.max(gap - lead, gap * 0.45) * 1000));
     }
     return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [isPlaying, note, nextNote, needsShift, secPerBeat, noteKey, prefs.fretting]);
+  }, [isPlaying, note, nextNote, needsShift, secPerBeat, noteKey, prefs.fretting, has3d]);
 
   const targetAt = (i: number): FrettingTarget | null => {
     const n = sequence[i];
@@ -174,14 +176,26 @@ export const HandFretboard: React.FC<HandFretboardProps> = ({
   const pressing = !reaching && phase === 'hold';
   const strokeTick = isFree || isPlaying ? tick : null;
   const nextPluck = plucking[index + 1] ?? null;
-  const cue: BassistCue = {
-    fretting: handTarget,
-    upcoming,
-    pressing,
-    pluck: showPlucking ? pluck : null,
-    nextPluck: showPlucking ? nextPluck : null,
-    tick: showPlucking ? strokeTick : null,
-  };
+  // Toda a sequência vai para o baixista: ele prepara cada dedo antes da nota
+  const performed: PerformedNote[] = useMemo(
+    () =>
+      sequence.map((n, i) => {
+        const timed = isFree ? null : notes[i];
+        const start = timed ? timed.startBeat * secPerBeat : touched[i].tick / 1000;
+        return {
+          start,
+          end: timed ? start + timed.durationBeats * secPerBeat : Infinity,
+          fretting: { step: fretting[i], stringIndex: n.stringIndex, fret: n.fret, ghost: n.technique === 'ghost' },
+          pluck: pluckingSteps === null ? null : plucking[i] ?? null,
+          accent: timed !== null && Number.isInteger(timed.startBeat),
+        };
+      }),
+    [sequence, isFree, notes, touched, secPerBeat, fretting, plucking, pluckingSteps]
+  );
+  const cue: BassistCue = useMemo(
+    () => ({ notes: performed, index, isPlaying, tick: strokeTick }),
+    [performed, index, isPlaying, strokeTick]
+  );
 
   const details = prefs.fretting && (
     <div className="desk-card flex flex-col gap-3 p-3 sm:flex-row sm:items-center">

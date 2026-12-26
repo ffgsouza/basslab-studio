@@ -201,6 +201,7 @@ describe('professor com nome e memória do aluno', () => {
   it('leva nome do professor, nome, história e anotações para o prompt', () => {
     const prompt = buildBassTeacherSystemPrompt(telemetry, {
       teacherName: 'Nina',
+      teacherAvatar: '',
       studentName: 'Rui',
       story: 'Toco na igreja há 2 anos.',
       memories: ['Tem um baixo de 5 cordas'],

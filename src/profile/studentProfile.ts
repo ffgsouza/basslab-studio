@@ -1,5 +1,8 @@
+import { findTeacherAvatar, TeacherAvatarId } from './teacherAvatars';
+
 /** Nome mostrado enquanto o aluno não escolhe outro para o professor. */
 export const DEFAULT_TEACHER_NAME = 'Professor IA';
+const DEFAULT_FEMALE_TEACHER_NAME = 'Professora IA';
 
 export const MAX_NAME_CHARS = 40;
 export const MAX_STORY_CHARS = 2000;
@@ -8,8 +11,10 @@ export const MAX_MEMORY_CHARS = 200;
 export const MAX_MEMORIES = 30;
 
 export interface StudentProfile {
-  /** Nome escolhido para o professor. Vazio = DEFAULT_TEACHER_NAME. */
+  /** Nome escolhido para o professor. Vazio = nome padrão, conforme a aparência. */
   teacherName: string;
+  /** Aparência escolhida na galeria. Vazio = DEFAULT_TEACHER_AVATAR. */
+  teacherAvatar: TeacherAvatarId | '';
   studentName: string;
   /** Texto livre do aluno: experiência, instrumento, objetivos, tempo de estudo. */
   story: string;
@@ -17,7 +22,7 @@ export interface StudentProfile {
   memories: string[];
 }
 
-export const EMPTY_PROFILE: StudentProfile = { teacherName: '', studentName: '', story: '', memories: [] };
+export const EMPTY_PROFILE: StudentProfile = { teacherName: '', teacherAvatar: '', studentName: '', story: '', memories: [] };
 
 function singleLine(value: unknown, maxChars: number): string {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, maxChars).trim() : '';
@@ -44,14 +49,19 @@ export function normalizeProfile(value: unknown): StudentProfile {
   >;
   return {
     teacherName: singleLine(raw.teacherName, MAX_NAME_CHARS),
+    teacherAvatar: findTeacherAvatar(raw.teacherAvatar)?.id ?? '',
     studentName: singleLine(raw.studentName, MAX_NAME_CHARS),
     story: typeof raw.story === 'string' ? raw.story.trim().slice(0, MAX_STORY_CHARS) : '',
     memories: mergeMemories([], Array.isArray(raw.memories) ? raw.memories : []),
   };
 }
 
+export function defaultTeacherName(avatar: StudentProfile['teacherAvatar']): string {
+  return findTeacherAvatar(avatar)?.gender === 'mulher' ? DEFAULT_FEMALE_TEACHER_NAME : DEFAULT_TEACHER_NAME;
+}
+
 export function teacherDisplayName(profile: StudentProfile): string {
-  return profile.teacherName || DEFAULT_TEACHER_NAME;
+  return profile.teacherName || defaultTeacherName(profile.teacherAvatar);
 }
 
 /** Nome com a preposição de quem recebe a pergunta: "ao Professor João", "à Professora Ana", "a Nina". */
@@ -70,6 +80,7 @@ export function rememberFacts(profile: StudentProfile, facts: string[]): Student
 export function mergeProfiles(current: StudentProfile, incoming: StudentProfile): StudentProfile {
   return {
     teacherName: incoming.teacherName || current.teacherName,
+    teacherAvatar: incoming.teacherAvatar || current.teacherAvatar,
     studentName: incoming.studentName || current.studentName,
     story: incoming.story || current.story,
     memories: mergeMemories(current.memories, incoming.memories),

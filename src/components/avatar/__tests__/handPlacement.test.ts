@@ -16,16 +16,14 @@ function missMm(side: 'L' | 'R', goal: HandGoal, digit: Digit): number {
   const rig = new HandRig(rest, side);
   const target = goal.digits[digit]!.clone().applyMatrix4(bass);
   const lead = goal.lead === null ? undefined : goal.digits[goal.lead]!.clone().applyMatrix4(bass);
-  const arm = rig.solveReach(
-    {
-      knuckles: goal.knuckles.clone().applyMatrix4(bass),
-      direction: goal.direction.clone().applyQuaternion(turn),
-      palm: goal.palm.clone().applyQuaternion(turn),
-    },
-    ELBOW_HINT[side === 'L' ? 0 : 1],
-    goal.lead,
-    lead
-  );
+  const pose = {
+    knuckles: goal.knuckles.clone().applyMatrix4(bass),
+    direction: goal.direction.clone().applyQuaternion(turn),
+    palm: goal.palm.clone().applyQuaternion(turn),
+  };
+  const hint = ELBOW_HINT[side === 'L' ? 0 : 1];
+  pose.knuckles.add(rig.reachOffset(pose, hint, goal.lead, lead));
+  const arm = rig.solveArm(pose, hint);
   return rig.solveDigit(digit, target, arm, 20) * 1000;
 }
 
@@ -40,7 +38,7 @@ describe('mão da escala do baixista', () => {
       for (let stringIndex = 0; stringIndex < count; stringIndex++) {
         for (const [finger, offset] of Object.entries(offsets)) {
           const step: FrettingStep = { finger: Number(finger) as FrettingStep['finger'], position, span, shift: false };
-          const goal = frettingGoal(count, { step, stringIndex, fret: position + offset }, null, true);
+          const goal = frettingGoal(count, { step, stringIndex, fret: position + offset });
           const mm = missMm('L', goal, (step.finger + 1) as Digit);
           if (mm > 3) misses.push(`casa ${position + offset}, corda ${stringIndex}, dedo ${finger}: ${mm.toFixed(1)} mm`);
         }
@@ -59,16 +57,14 @@ describe('mão do ataque do baixista', () => {
     const misses: string[] = [];
     for (let s = 0; s < count; s++) {
       for (const finger of ['i', 'm'] as const) {
-        for (const struck of [false, true]) {
-          const goal = pluckingGoal(count, pluck('finger', finger, s), null, struck);
-          for (const digit of [1, finger === 'i' ? 2 : 3] as Digit[]) {
-            const mm = missMm('R', goal, digit);
-            if (mm > 3) misses.push(`corda ${s}, ${finger}, dedo ${digit}: ${mm.toFixed(1)} mm`);
-          }
+        const goal = pluckingGoal(count, pluck('finger', finger, s), null);
+        for (const digit of [1, finger === 'i' ? 2 : 3] as Digit[]) {
+          const mm = missMm('R', goal, digit);
+          if (mm > 3) misses.push(`corda ${s}, ${finger}, dedo ${digit}: ${mm.toFixed(1)} mm`);
         }
       }
       for (const [kind, finger, digit] of [['slap', 'p', 1], ['pop', 'i', 2]] as const) {
-        const mm = missMm('R', pluckingGoal(count, pluck(kind, finger, s), null, true), digit);
+        const mm = missMm('R', pluckingGoal(count, pluck(kind, finger, s), null), digit);
         if (mm > 3) misses.push(`${kind} na corda ${s}: ${mm.toFixed(1)} mm`);
       }
     }

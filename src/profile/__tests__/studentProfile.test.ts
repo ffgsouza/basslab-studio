@@ -45,7 +45,7 @@ describe('perfil do aluno', () => {
   });
 
   it('backup sem perfil não apaga o do aparelho', () => {
-    const current = { teacherName: 'Nina', studentName: 'Rui', story: 'Toco há 2 anos', memories: ['A'] };
+    const current = { teacherName: 'Nina', teacherAvatar: '' as const, studentName: 'Rui', story: 'Toco há 2 anos', memories: ['A'] };
     expect(mergeProfiles(current, EMPTY_PROFILE)).toEqual(current);
     expect(mergeProfiles(current, { ...EMPTY_PROFILE, studentName: 'Bia', memories: ['B'] })).toEqual({
       ...current,

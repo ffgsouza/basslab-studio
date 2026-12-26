@@ -1,12 +1,14 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import {
-  DEFAULT_TEACHER_NAME,
+  defaultTeacherName,
   MAX_NAME_CHARS,
   MAX_STORY_CHARS,
   StudentProfile,
 } from '../profile/studentProfile';
+import { DEFAULT_TEACHER_AVATAR } from '../profile/teacherAvatars';
 import { HelpButton } from './HelpButton';
+import { TeacherGallery } from './teacher/TeacherGallery';
 
 interface ProfileDialogProps {
   profile: StudentProfile;
@@ -56,6 +58,10 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({ profile, onSave, o
                 Quando você conta algo novo na conversa, ele anota aqui sozinho. Apague qualquer anotação que não
                 quiser manter.
               </p>
+              <h3>Aparência do professor</h3>
+              <p>
+                É só visual. O professor é o mesmo em todas e ensina qualquer estilo, seja qual for a escolhida.
+              </p>
               <h3>Onde fica salvo</h3>
               <p>
                 Só neste aparelho. Os textos seguem para o provedor de IA configurado junto com cada pergunta. Para
@@ -75,6 +81,11 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({ profile, onSave, o
         </div>
 
         <div className="min-h-0 space-y-4 overflow-y-auto px-5 pb-4 text-[14px]">
+          <TeacherGallery
+            value={profile.teacherAvatar || DEFAULT_TEACHER_AVATAR}
+            onChange={(teacherAvatar) => onSave({ teacherAvatar })}
+          />
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor={`${id}-teacher`} className="mb-1 block text-[13px] font-medium desk-muted">
@@ -88,7 +99,7 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({ profile, onSave, o
                 value={teacherName}
                 onChange={(e) => setTeacherName(e.target.value)}
                 onBlur={save}
-                placeholder={DEFAULT_TEACHER_NAME}
+                placeholder={defaultTeacherName(profile.teacherAvatar)}
                 className="desk-input w-full px-3 py-2"
               />
             </div>
