@@ -6,3 +6,4 @@ dist/
 Thumbs.db
 .dev.vars
 .wrangler/
+__pycache__/

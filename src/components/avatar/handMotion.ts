@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { MathUtils, Vector3 } from 'three';
 import { PluckStep } from '../../music/handPlan';
 import { StringCount } from '../../music/types';
 import { STRING_Z } from './bassGeometry';
@@ -89,11 +89,15 @@ interface HandTracks {
   direction: Track;
   palm: Track;
   digits: Partial<Record<Digit, Track>>;
+  /** Dedos cujo x é medido a partir da mão: na mudança de posição vão todos juntos com ela */
+  carried: Digit[];
   /** Trechos com curvatura livre e com o dedo que comanda a mão */
   spans: { from: number; curl: HandGoal['curl']; lead: Digit | null; free: Digit[] }[];
 }
 
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
+/** O mesmo ponto, com o x contado a partir da mão. */
+const fromHand = (tip: Vector3, knuckles: Vector3) => v(tip.x - knuckles.x, tip.y, tip.z);
 const FINGERS = [1, 2, 3, 4] as const;
 
 /** Variação pequena e repetível por nota: ninguém toca duas notas idênticas. */
@@ -136,7 +140,7 @@ export function plantedFingers(notes: PerformedNote[], i: number): number[] {
 
 function buildFretting(notes: PerformedNote[], count: StringCount): HandTracks {
   const tracks: HandTracks = {
-    knuckles: new Track(), direction: new Track(), palm: new Track(), spans: [],
+    knuckles: new Track(), direction: new Track(), palm: new Track(), spans: [], carried: [2, 3, 4, 5],
     digits: { 1: new Track(), 2: new Track(), 3: new Track(), 4: new Track(), 5: new Track() },
   };
   const planted = notes.map((_, i) => plantedFingers(notes, i));
@@ -158,7 +162,7 @@ function buildFretting(notes: PerformedNote[], count: StringCount): HandTracks {
 
     for (const f of FINGERS) {
       const track = tracks.digits[(f + 1) as Digit]!;
-      const target = goal.digits[(f + 1) as Digit]!;
+      const target = fromHand(goal.digits[(f + 1) as Digit]!, goal.knuckles);
       if (down(i, f)) track.add(note.start, target);
       // Quem só acompanha chega depois, cada dedo no seu tempo
       else track.add(note.start + Math.min(gap * 0.5, 0.07 + f * 0.013), target);
@@ -177,7 +181,9 @@ function buildFretting(notes: PerformedNote[], count: StringCount): HandTracks {
 
     const after = goals[i + 1];
     const shifting = next.fretting.step.position !== note.fretting.step.position;
-    const travel = Math.min(shifting ? 0.26 : 0.17, gap * 0.62);
+    // Quanto mais longe a casa nova, mais cedo a mão sai
+    const jump = Math.abs(next.fretting.step.position - note.fretting.step.position);
+    const travel = Math.min(shifting ? Math.min(0.34, 0.22 + jump * 0.02) : 0.17, gap * 0.62);
     const leave = next.start - travel;
     tracks.knuckles.add(leave, goal.knuckles);
     tracks.direction.add(leave, goal.direction);
@@ -189,24 +195,35 @@ function buildFretting(notes: PerformedNote[], count: StringCount): HandTracks {
       tracks.knuckles.add(next.start - travel * 0.45, middle);
     }
 
+    // Dedo preso na corda enquanto a mão se ajeita: o x dele muda em relação à mão
+    const holding = (tip: Vector3, time: number) => {
+      const k = MathUtils.smoothstep(time, leave, next.start);
+      return fromHand(tip, goal.knuckles.clone().lerp(after.knuckles, k));
+    };
     for (const f of FINGERS) {
       const digit = (f + 1) as Digit;
       const track = tracks.digits[digit]!;
-      const here = goal.digits[digit]!;
-      const there = after.digits[digit]!;
+      const pressed = goal.digits[digit]!;
+      const here = fromHand(pressed, goal.knuckles);
+      const there = fromHand(after.digits[digit]!, after.knuckles);
       const isDown = down(i, f);
       const willBeDown = down(i + 1, f);
-      const stays = isDown && willBeDown && here.distanceTo(there) < 1e-4;
+      const stays = isDown && willBeDown && pressed.distanceTo(after.digits[digit]!) < 1e-4;
       if (stays) {
-        track.add(next.start - 0.004, here);
+        track.add(leave, here);
+        track.add(next.start - 0.004, holding(pressed, next.start - 0.004));
         continue;
       }
       if (isDown) {
         const sameString = next.fretting.stringIndex === note.fretting.stringIndex;
         // Na mesma corda o dedo só solta quando o outro já segura a nota
         const holds = sameString && !shifting && !willBeDown;
-        const until = Math.min(note.end, holds ? next.start - 0.006 : next.start - travel * 0.72);
-        track.add(Math.max(note.start + 0.012, until), here);
+        const until = Math.max(
+          note.start + 0.012,
+          Math.min(note.end, holds ? next.start - 0.006 : shifting ? leave : next.start - travel * 0.72)
+        );
+        if (until > leave) track.add(leave, here);
+        track.add(until, holding(pressed, until));
         if (holds && note.end >= next.start - 0.02) continue;
         // Descola antes de atravessar para outra casa ou corda
         const lifted = here.clone().lerp(there, 0.35);
@@ -230,7 +247,7 @@ function buildFretting(notes: PerformedNote[], count: StringCount): HandTracks {
 function releaseFinger(tracks: HandTracks, goal: HandGoal, finger: number, end: number) {
   const digit = (finger + 1) as Digit;
   const track = tracks.digits[digit]!;
-  const pressed = goal.digits[digit]!;
+  const pressed = fromHand(goal.digits[digit]!, goal.knuckles);
   track.add(end, pressed);
   track.add(end + 0.16, pressed.clone().add(v(0, -0.007, 0.014)));
 }
@@ -239,7 +256,7 @@ const PLUCK_DIGIT = { p: 1, i: 2, m: 3 } as const;
 
 function buildPlucking(notes: PerformedNote[], count: StringCount): HandTracks {
   const tracks: HandTracks = {
-    knuckles: new Track(), direction: new Track(), palm: new Track(), spans: [],
+    knuckles: new Track(), direction: new Track(), palm: new Track(), spans: [], carried: [],
     digits: { 1: new Track(), 2: new Track(), 3: new Track() },
   };
   const goals = notes.map((n, i) => pluckingGoal(count, n.pluck, notes[i + 1]?.pluck ?? null));
@@ -357,8 +374,10 @@ function sample(tracks: HandTracks, time: number): HandGoal {
   for (const digit of DIGITS) {
     if (tracks.digits[digit] && !span.free.includes(digit)) digits[digit] = tracks.digits[digit].at(time);
   }
+  const knuckles = tracks.knuckles.at(time);
+  for (const digit of tracks.carried) digits[digit]!.x += knuckles.x;
   return {
-    knuckles: tracks.knuckles.at(time),
+    knuckles,
     direction: tracks.direction.at(time).normalize(),
     palm: tracks.palm.at(time).normalize(),
     digits, curl: span.curl, lead: span.lead,

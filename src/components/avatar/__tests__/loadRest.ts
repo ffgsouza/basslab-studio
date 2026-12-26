@@ -1,11 +1,12 @@
 import { Vector3 } from 'three';
 import { RestPose } from '../handRig';
-import model from './skeleton.json';
+import { DEFAULT_TEACHER_AVATAR, TeacherAvatarId } from '../../../profile/teacherAvatars';
+import skeletons from './skeletons.json';
 
-/** Esqueleto do modelo na pose original, sem precisar abrir o GLB. */
-export function loadRest(): RestPose {
+/** Esqueleto de um professor na pose original, sem precisar abrir o GLB. */
+export function loadRest(teacher: TeacherAvatarId = DEFAULT_TEACHER_AVATAR): RestPose {
   return Object.fromEntries(
-    Object.entries(model as Record<string, number[][]>).map(([name, [head, tail]]) => [
+    Object.entries(skeletons[teacher] as Record<string, number[][]>).map(([name, [head, tail]]) => [
       name,
       { head: new Vector3().fromArray(head), tail: new Vector3().fromArray(tail) },
     ])

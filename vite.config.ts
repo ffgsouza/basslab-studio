@@ -34,6 +34,15 @@ export default defineConfig({
       workbox: {
         // Inclui alphaTab, worker e Basic Pitch (chunks grandes) e os modelos do conversor e do baixista
         globPatterns: ['**/*.{js,css,html,png,svg,json,bin,woff2,glb}'],
+        // Um baixista por professor: guarda só o padrão; os outros entram no cache quando escolhidos
+        globIgnores: ['**/models/bassist/!(reggae-homem).glb'],
+        runtimeCaching: [
+          {
+            urlPattern: /\/models\/bassist\/.+\.glb$/,
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'baixistas', expiration: { maxEntries: 4 } },
+          },
+        ],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallbackDenylist: [/^\/api\//],
       },
