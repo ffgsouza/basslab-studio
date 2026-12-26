@@ -31,6 +31,8 @@ interface BassistStageProps {
   playerView: boolean;
   /** false = técnica sem pose para a mão do ataque: o close dela sai */
   showPlucking: boolean;
+  /** Altura definida por quem chama, em pixels. Sem ela, a altura segue a largura. */
+  fitHeight?: number;
   /** Sem WebGL ou sem o modelo: quem chama volta para o desenho 2D */
   onUnavailable: () => void;
 }
@@ -85,12 +87,14 @@ const BassistStage: React.FC<BassistStageProps> = ({
   isPlaying,
   playerView,
   showPlucking,
+  fitHeight,
   onUnavailable,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
   const [ready, setReady] = useState(false);
-  const layout = width > 0 ? stageLayout(width, window.innerHeight, showPlucking) : null;
+  const natural = width > 0 ? stageLayout(width, window.innerHeight, showPlucking) : null;
+  const layout = natural && fitHeight ? { ...natural, height: Math.round(fitHeight) } : natural;
 
   // O laço de desenho lê sempre a última versão, sem reiniciar a cena
   const live = useRef({ tuning, cue, isPlaying, playerView, layout, width, onUnavailable });
@@ -208,7 +212,7 @@ const BassistStage: React.FC<BassistStageProps> = ({
     };
   }, []);
 
-  useEffect(() => wake.current(), [cue, isPlaying, playerView, tuning, width, showPlucking]);
+  useEffect(() => wake.current(), [cue, isPlaying, playerView, tuning, width, showPlucking, fitHeight]);
 
   return (
     <div
@@ -216,7 +220,7 @@ const BassistStage: React.FC<BassistStageProps> = ({
       role="img"
       aria-label="Baixista tocando a nota atual, com foco nas duas mãos"
       className="bassist-stage relative w-full overflow-hidden rounded-2xl"
-      style={{ height: layout?.height ?? 280 }}
+      style={{ height: layout?.height ?? fitHeight ?? 280 }}
     >
       {!ready && (
         <div className="absolute inset-0 grid place-items-center text-sm text-white/80">Carregando o baixista...</div>
