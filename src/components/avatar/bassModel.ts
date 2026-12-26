@@ -33,10 +33,10 @@ function smoothShape(points: Array<[number, number]>): THREE.Shape {
 }
 
 /** Laqueado sunburst pintado em cor de vértice: claro no centro, escuro na borda. */
-function paintBurst(geometry: THREE.BufferGeometry, outline: THREE.Vector2[]) {
+function paintBurst(geometry: THREE.BufferGeometry, outline: THREE.Vector2[], finish: string) {
   const pos = geometry.attributes.position;
-  const inner = new THREE.Color('#ab1b16');
-  const edge = new THREE.Color('#3d0706');
+  const inner = new THREE.Color(finish);
+  const edge = inner.clone().multiplyScalar(0.12);
   const color = new THREE.Color();
   const colors = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
@@ -112,7 +112,9 @@ export interface BassModel {
   strings: BassString[];
 }
 
-export function createBass(tuning: BassTuning): BassModel {
+export const DEFAULT_FINISH = '#ab1b16';
+
+export function createBass(tuning: BassTuning, finish = DEFAULT_FINISH): BassModel {
   const group = new THREE.Group();
   const count = tuning.stringCount;
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0) => {
@@ -143,13 +145,13 @@ export function createBass(tuning: BassTuning): BassModel {
     depth: BODY_THICKNESS - bevel * 2, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 5, bevelOffset: -bevel,
   });
   const outline = shape.getPoints();
-  paintBurst(body, outline);
+  paintBurst(body, outline, finish);
   add(body, lacquer, 0, 0, BODY_FRONT_Z - BODY_THICKNESS + bevel);
   const face = bodyFace(new THREE.Shape(outline.map((p) => {
     const c = new THREE.Vector2(0.08, 0);
     return p.clone().sub(c).multiplyScalar(0.955).add(c);
   })));
-  paintBurst(face, outline);
+  paintBurst(face, outline, finish);
   add(face, lacquer, 0, 0, BODY_FRONT_Z + 0.0004);
   add(
     new THREE.ExtrudeGeometry(smoothShape(GUARD_OUTLINE), {

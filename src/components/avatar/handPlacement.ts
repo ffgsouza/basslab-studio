@@ -40,13 +40,13 @@ export interface HandGoal {
  */
 export type PlacementFit = number[][];
 export const FRETTING_FIT: PlacementFit = [
-  [-0.0035, 0.0025, -0.1703],
-  [-0.0407, 0.0376, -0.0861],
-  [0.0301, 0.004, -0.0514],
-  [0.1744, 0.277, 1.4338],
-  [0.3618, 0.1423, -2.5518],
-  [0.9417, 0.0702, -0.9047],
-  [-0.1724, 0.0558, 1.8253],
+  [-0.0095, 0.0039, -0.1049],
+  [-0.0375, 0.0105, 0.064],
+  [0.0108, 0.0061, -0.0984],
+  [0.1992, 0.0784, 2.1129],
+  [0.0874, 0.1694, -3.0481],
+  [0.9722, 0.1359, 0.0413],
+  [-0.0205, -0.0064, 1.9702],
 ];
 export const PLUCKING_FIT: PlacementFit = [
   [-0.029, 0.0128, 0],
@@ -82,7 +82,8 @@ function orientation(dx: number, dy: number, dz: number, roll: number, palmSide:
 const FINGERS = [1, 2, 3, 4] as const;
 
 /** Altura e recuo de cada dedo no ar: o mínimo sobe mais, como na mão de verdade. */
-const HOVER = { 1: [0.017, 0.009], 2: [0.02, 0.011], 3: [0.022, 0.012], 4: [0.025, 0.011] } as const;
+const HOVER = { 1: [0.013, 0.003], 2: [0.014, 0.006], 3: [0.016, 0.008], 4: [0.02, 0.005] } as const;
+const HOVER_FOLLOW = 0.3;
 
 /** Pose da mão da escala numa nota. `planted` = dedos de trás que seguem apertados. */
 export function frettingGoal(
@@ -104,8 +105,10 @@ export function frettingGoal(
     if (planted.includes(finger)) return v(x, y, 0.0034);
     // Abafando a corda solta, os dedos deitam sobre ela
     if (cue?.ghost && cue.fret === 0) return v(x, y - 0.002, STRING_Z + 0.001);
+    // Dedo no ar pertence à mão, não à corda: acompanha só um pouco a troca de corda
+    const middle = stringY((count - 1) / 2, x, count);
     const [height, back] = HOVER[finger];
-    return v(x, y - back, height);
+    return v(x, middle + (y - middle) * HOVER_FOLLOW - back, height);
   });
   // Dois dedos na mesma casa: o que não toca abre espaço
   if (step.finger > 0) {
@@ -184,7 +187,7 @@ export function pluckingGoal(
   const y = stringY(string, PLUCK_X, count);
   const [kx, ky, kz, dx, dy, dz, roll] = evaluate(fits.fingers, y / 0.03, 0);
   const rest = pluck?.thumbRest ?? null;
-  const thumbX = 0.158;
+  const thumbX = 0.151;
   return {
     knuckles: v(PLUCK_X + kx, y + ky, kz),
     ...orientation(dx, dy, dz, roll, v(0, 0, -1)),

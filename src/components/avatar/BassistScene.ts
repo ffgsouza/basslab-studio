@@ -18,7 +18,7 @@ export interface BassistCue {
   tick: number | null;
 }
 
-export type Shot = 'wide' | 'fretting' | 'plucking';
+export type Shot = 'wide' | 'portrait' | 'fretting' | 'plucking';
 export interface Pane {
   shot: Shot;
   /** Frações do canvas, com origem no canto superior esquerdo */
@@ -37,6 +37,8 @@ const IDLE_TAU = 0.07;
 /** Toque avulso no braço: sem aviso prévio, a mão responde rápido, mas sem salto. */
 const TOUCH_TAU = 0.022;
 const REACH_TAU = 0.045;
+/** O close da mão da escala mira a posição em que ela vai estar daqui a tantos segundos. */
+const SHOT_LEAD = 0.3;
 const FINGERS = [1, 2, 3, 4] as const;
 const toDigit = (finger: number) => (finger + 1) as Digit;
 
@@ -67,6 +69,7 @@ export class BassistScene {
   private right: HandRig | null = null;
   private tuning: BassTuning | null = null;
   private cue: BassistCue | null = null;
+  private time = 0;
   private performance: Performance | null = null;
   private strokeStart = -Infinity;
   /** Relógio do balanço do corpo: só anda enquanto há quadros */
@@ -74,7 +77,7 @@ export class BassistScene {
   private readonly leftGlide = new Glide(IDLE_TAU);
   private readonly rightGlide = new Glide(IDLE_TAU);
   private readonly reachGlide = new Glide(REACH_TAU);
-  private readonly shotGlide = new Glide(0.35);
+  private readonly shotGlide = new Glide(0.18);
   private readonly cameras: Record<Shot, THREE.PerspectiveCamera>;
   private readonly badges: { sprite: THREE.Sprite; digit: Digit; side: Side; active: THREE.Texture; idle: THREE.Texture }[] = [];
   private accent = new THREE.Color('#ff9142');
@@ -84,7 +87,7 @@ export class BassistScene {
   private strap: THREE.Mesh | null = null;
   playerView = false;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, private readonly finish?: string) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -127,7 +130,7 @@ export class BassistScene {
     this.bassGroup.add(this.contact);
 
     const camera = (fov: number) => new THREE.PerspectiveCamera(fov, 1, 0.05, 10);
-    this.cameras = { wide: camera(26), fretting: camera(24), plucking: camera(24) };
+    this.cameras = { wide: camera(26), portrait: camera(26), fretting: camera(24), plucking: camera(24) };
   }
 
   async load(url: string): Promise<void> {
@@ -143,7 +146,7 @@ export class BassistScene {
       const mesh = node as THREE.SkinnedMesh;
       if (mesh.isSkinnedMesh) {
         mesh.frustumCulled = false;
-        mesh.castShadow = mesh.name !== 'mesh_brows';
+        mesh.castShadow = mesh.name !== 'mesh_brows' && mesh.name !== 'mesh_lens';
         mesh.receiveShadow = true;
         this.dressMaterial(mesh);
       }
@@ -158,12 +161,10 @@ export class BassistScene {
     const material = mesh.material as THREE.MeshStandardMaterial;
     if (material.name === 'skin' || material.name === 'hands') {
       material.roughness = 0.52;
-      material.color.set('#f3d3bd');
     } else if (material.name === 'nails') {
       material.roughness = 0.28;
     } else if (material.name === 'hair') {
       material.roughness = 0.6;
-      material.color.set('#5a4638');
     } else if (material.name === 'eyes') {
       material.roughness = 0.15;
     }
@@ -177,7 +178,7 @@ export class BassistScene {
       this.bassGroup.remove(this.bass.group);
       disposeTree(this.bass.group);
     }
-    this.bass = createBass(tuning);
+    this.bass = createBass(tuning, this.finish);
     this.bassGroup.add(this.bass.group);
   }
 
@@ -258,7 +259,7 @@ export class BassistScene {
   }
 
   private poseLeft(dt: number, now: number) {
-    const time = this.songTime(now);
+    const time = (this.time = this.songTime(now));
     const cue = this.cue!;
     this.leftGlide.tau = cue.isPlaying ? PLAYING_TAU : IDLE_TAU;
     this.apply(this.poseHand(this.left!, this.leftGlide, this.performance!.fretting(time), dt, 0));
@@ -366,6 +367,15 @@ export class BassistScene {
     }
   }
 
+  /** Casa do indicador num instante: o close olha adiante e chega à posição nova junto com a mão. */
+  private positionAt(time: number): number {
+    const cue = this.cue;
+    if (!cue || cue.notes.length === 0) return 3;
+    let i = Math.max(0, cue.index);
+    while (i + 1 < cue.notes.length && cue.notes[i + 1].start <= time) i++;
+    return cue.notes[i].fretting.step.position;
+  }
+
   private frameShot(shot: Shot, aspect: number, dt: number) {
     const camera = this.cameras[shot];
     camera.aspect = aspect;
@@ -374,17 +384,22 @@ export class BassistScene {
     let height: number;
     let from: THREE.Vector3;
     if (shot === 'wide') {
-      target = v(0.155, 0.31, 0.15);
-      width = 1.32;
-      height = 0.7;
+      // O rosto entra inteiro, com chapéu e cabelo: é ele que diz qual professor está tocando
+      target = v(0.155, 0.47, 0.1);
+      width = 1.3;
+      height = 1.12;
       from = v(-0.06, 0.12, 1);
+    } else if (shot === 'portrait') {
+      target = v(0.015, 0.6, 0.08);
+      width = 0.52;
+      height = 0.8;
+      from = v(-0.04, 0.1, 1);
     } else if (shot === 'fretting') {
-      const cue = this.cue;
-      const position = cue?.notes[Math.max(0, cue.index)]?.fretting.step.position ?? 3;
+      const position = this.positionAt(this.time + (this.cue?.isPlaying ? SHOT_LEAD : 0));
       const x = (fretX(position - 1) + fretX(position + 3)) / 2;
       target = this.point(this.shotGlide.to('fretting', v(x, -0.012, 0.01), dt));
-      width = 0.3;
-      height = 0.17;
+      width = 0.28;
+      height = 0.16;
       from = v(-0.12, 0.3, 1);
     } else {
       target = this.point(v(0.13, 0.02, 0.02));
@@ -402,14 +417,15 @@ export class BassistScene {
       camera.updateProjectionMatrix();
       return { camera, scale: camera.position.distanceTo(target) * Math.tan(deg(camera.fov) / 2) };
     }
-    camera.fov = shot === 'wide' ? 26 : 24;
+    const whole = shot === 'wide' || shot === 'portrait';
+    camera.fov = whole ? 26 : 24;
     // De cima do braço: corda grave perto de quem olha, pestana à esquerda
-    if (this.playerView) from = this.direction(shot === 'fretting' ? v(-0.1, 0.72, 0.7) : v(0.1, 0.75, 0.66));
+    if (this.playerView && !whole) from = this.direction(shot === 'fretting' ? v(-0.1, 0.72, 0.7) : v(0.1, 0.75, 0.66));
     const tan = Math.tan(deg(camera.fov) / 2);
     const distance = Math.max(height / 2 / tan, width / 2 / (tan * aspect));
     camera.position.copy(target).addScaledVector(from.normalize(), distance);
     // Os closes acompanham a inclinação do braço, para as cordas ficarem na horizontal
-    camera.up.copy(shot === 'wide' ? v(0, 1, 0) : this.direction(this.playerView ? v(0, 0, 1) : v(0, 1, 0)));
+    camera.up.copy(whole ? v(0, 1, 0) : this.direction(this.playerView ? v(0, 0, 1) : v(0, 1, 0)));
     camera.lookAt(target);
     camera.updateProjectionMatrix();
     return { camera, scale: distance * tan };
@@ -445,7 +461,8 @@ export class BassistScene {
       const y = height - pane.y * height - h;
       const { camera, scale } = this.frameShot(pane.shot, w / h, dt);
       for (const b of this.badges) {
-        b.sprite.visible = pane.shot === 'wide' ? b.sprite.userData.active : (pane.shot === 'fretting') === (b.side === 'L');
+        b.sprite.visible =
+          pane.shot === 'wide' ? b.sprite.userData.active : pane.shot !== 'portrait' && (pane.shot === 'fretting') === (b.side === 'L');
         const px = b.sprite.userData.active ? 24 : 18;
         b.sprite.scale.setScalar((px / h) * 2 * scale);
       }

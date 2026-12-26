@@ -39,6 +39,10 @@ const PAD_DEPTH = 0.0055;
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
+/** Erro a partir do qual a solução está presa, e não só no fim do alcance. */
+const STUCK = 0.012;
+const RESTARTS: DigitAngles[] = [[0, 0, rad(30)], [rad(35), 0, rad(20)], [rad(-35), 0, rad(20)], [0, rad(-40), rad(20)]];
+
 /** Rotação que leva o par de eixos (a1, b1) ao par (a2, b2). */
 function alignFrames(a1: Vector3, b1: Vector3, a2: Vector3, b2: Vector3): Quaternion {
   const frame = (a: Vector3, b: Vector3) => {
@@ -204,13 +208,26 @@ export class HandRig {
     return { rotations: [q1, q2, q3] as const, joints: [p1, p2, p3] as const, pad };
   }
 
-  /**
-   * Dobra o dedo até a polpa chegar ao alvo (Gauss-Newton amortecido, com limites
-   * das articulações). Devolve o erro em metros.
-   */
+  /** Dobra o dedo até a polpa chegar ao alvo. Devolve o erro em metros. */
   solveDigit(digit: Digit, target: Vector3, arm: ArmSolution, iterations = 7): number {
+    let best = this.descend(this.angles[digit], digit, target, arm, iterations);
+    let angles = this.angles[digit];
+    // Preso no limite de uma junta, longe do alvo: recomeça de outra postura
+    if (best > STUCK) {
+      for (const seed of RESTARTS) {
+        const attempt: DigitAngles = [...seed];
+        const miss = this.descend(attempt, digit, target, arm, 14);
+        if (miss < best - 0.002) [best, angles] = [miss, attempt];
+      }
+      this.angles[digit] = angles;
+    }
+    this.forward(digit, angles, arm).rotations.forEach((q, j) => arm.rotations.set(this.digits[digit].bones[j], q));
+    return best;
+  }
+
+  /** Gauss-Newton amortecido, com os limites das articulações. Altera `angles`. */
+  private descend(angles: DigitAngles, digit: Digit, target: Vector3, arm: ArmSolution, iterations: number): number {
     const d = this.digits[digit];
-    const angles = this.angles[digit];
     const step = 1e-3;
     const regular = 2e-7;
     for (let it = 0; it < iterations; it++) {
@@ -233,9 +250,7 @@ export class HandRig {
         angles[k] = Math.min(max, Math.max(min, angles[k] + Math.min(0.5, Math.max(-0.5, change))));
       });
     }
-    const solved = this.forward(digit, angles, arm);
-    solved.rotations.forEach((q, j) => arm.rotations.set(d.bones[j], q));
-    return solved.pad.distanceTo(target);
+    return this.forward(digit, angles, arm).pad.distanceTo(target);
   }
 
   /** Aproxima o dedo de uma curvatura livre, para os que não têm alvo. */

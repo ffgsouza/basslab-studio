@@ -10,7 +10,8 @@ aparência que chega à IA é o gênero, para a concordância ("fale de si no fe
 | `src/components/teacher/TeacherAvatar.tsx` | Rosto comum e gestos: piscar, mexer a cabeça, pensar e falar. |
 
 Para criar um estilo, acrescente-o em `TEACHER_STYLES`; o TypeScript aponta os dois desenhos que faltam em
-`AVATAR_ART`. Os personagens são originais: não retratar músicos reais.
+`AVATAR_ART`. A versão 3D, que toca com as mãos ligadas, sai de `tools/avatar/teachers.py`: veja
+[baixista-3d.md](baixista-3d.md). Os personagens são originais: não retratar músicos reais.
 
 Os gestos são transições curtas disparadas por temporizador, e não animações CSS infinitas, para não disputar
 processamento com o áudio e o baixista 3D. Fora da tela, ou com "reduzir movimento" ligado no aparelho, param.

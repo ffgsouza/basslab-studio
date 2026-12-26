@@ -10,7 +10,7 @@ import {
 import { Digit, DIGITS, HandRig, Side } from '../../src/components/avatar/handRig';
 import { loadRest } from '../../src/components/avatar/__tests__/loadRest';
 
-const rest = loadRest();
+const rest = loadRest('rock-homem');
 const bass = new Matrix4().compose(BASS_POSITION, new Quaternion().setFromEuler(BASS_ROTATION), new Vector3(1, 1, 1));
 const back = bass.clone().invert();
 const turn = new Quaternion().setFromEuler(BASS_ROTATION);
@@ -44,7 +44,7 @@ function cost(side: Side, samples: Sample[], fit: PlacementFit, verbose = false)
       line.push(`${d}:${err.toFixed(1)}(${[spread, base, mid].map((a) => Math.round(a * 57)).join('/')})`);
       if (d > 1) {
         // Dedos curvos, com a base levemente fletida
-        total += 0.25 * (spread ** 2 + Math.max(0, 0.05 - base) ** 2 * 4 + Math.max(0, 0.45 - mid) ** 2 * 2 + Math.max(0, mid - 1.35) ** 2 * 2);
+        total += 0.25 * (spread ** 2 + Math.max(0, 0.12 - base) ** 2 * 22 + Math.max(0, 0.45 - mid) ** 2 * 2 + Math.max(0, mid - 1.15) ** 2 * 6);
       }
       const joints = rig.forward(d, rig.angles[d], arm).joints.map((p) => p.clone().applyMatrix4(back));
       if (side === 'L') {
@@ -60,6 +60,12 @@ function cost(side: Side, samples: Sample[], fit: PlacementFit, verbose = false)
       }
     }
     if (verbose) console.log(`punho ${Math.round(bend * 57)}  ${line.join(' ')}`);
+  }
+  if (side === 'L') {
+    // Trocar de corda é trabalho dos dedos: o punho quase não sai do lugar
+    const travel = (row: number, free: number, weight: number) => Math.max(0, Math.abs(fit[row][1]) - free) ** 2 * weight;
+    total += samples.length * (travel(0, 0.004, 2e4) + travel(1, 0.009, 4e4) + travel(2, 0.006, 4e4) + travel(6, 0.25, 6));
+    for (const row of [3, 4, 5]) total += samples.length * travel(row, 0.12, 8);
   }
   return total / samples.length;
 }
@@ -91,7 +97,7 @@ const SPANS = [0.02, 0.02, 0.02, 0.3, 0.3, 0.3, 0.4];
 it('mão da escala', () => {
   const samples: Sample[] = [];
   for (const position of [1, 3, 5, 9, 12]) {
-    for (const stringIndex of [0, 1, 3]) {
+    for (const stringIndex of [0, 1, 2, 3]) {
       for (const finger of [1, 4] as const) {
         const span = position < 5 ? '1-2-4' : '1-2-3-4';
         const step: FrettingStep = { finger, position, span, shift: false };

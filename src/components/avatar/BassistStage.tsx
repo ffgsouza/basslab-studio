@@ -1,11 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { BassTuning } from '../../music/types';
+import { DEFAULT_TEACHER_AVATAR, TeacherAvatarId } from '../../profile/teacherAvatars';
+import { TeacherAvatarContext } from '../../profile/TeacherNameContext';
+import { AVATAR_ART } from '../teacher/avatarArt';
 import { BassistCue, BassistScene, Pane } from './BassistScene';
 
-const MODEL_URL = `${import.meta.env.BASE_URL}models/bassist/bassist.glb`;
+const modelUrl = (teacher: TeacherAvatarId) => `${import.meta.env.BASE_URL}models/bassist/${teacher}.glb`;
 /** Largura do contêiner (não da janela) em que cabem o baixista e os closes. */
 const WIDE_PX = 640;
-const SIDE_BY_SIDE_PX = 480;
+const PORTRAIT_PX = 480;
 /** Sem nota nova, a cena assenta e para de desenhar, para poupar bateria. */
 const SETTLE_MS = 1500;
 /**
@@ -31,6 +34,8 @@ interface BassistStageProps {
   playerView: boolean;
   /** false = técnica sem pose para a mão do ataque: o close dela sai */
   showPlucking: boolean;
+  /** Altura definida por quem chama, em pixels. Sem ela, a altura segue a largura. */
+  fitHeight?: number;
   /** Sem WebGL ou sem o modelo: quem chama volta para o desenho 2D */
   onUnavailable: () => void;
 }
@@ -40,7 +45,7 @@ interface Layout {
   panes: (Pane & { label: string })[];
 }
 
-/** Tela larga: baixista inteiro mais os dois closes. Estreita: só as mãos. */
+/** Larga: baixista inteiro e closes. Média: retrato e closes. Estreita: só as mãos. */
 export function stageLayout(width: number, viewportHeight: number, showPlucking: boolean): Layout {
   const fretting = { shot: 'fretting' as const, label: 'Mão da escala' };
   const plucking = { shot: 'plucking' as const, label: 'Mão do ataque' };
@@ -57,17 +62,21 @@ export function stageLayout(width: number, viewportHeight: number, showPlucking:
       ],
     };
   }
-  if (!showPlucking) {
-    return { height: Math.round(width * 0.56), panes: [{ ...fretting, x: 0, y: 0, width: 1, height: 1 }] };
-  }
-  if (width >= SIDE_BY_SIDE_PX) {
+  if (width >= PORTRAIT_PX) {
+    // Entre os painéis abertos: retrato de quem toca ao lado das duas mãos
+    const main = 0.3;
+    const side = { x: main, width: 1 - main };
     return {
-      height: Math.round(width * 0.38),
+      height: Math.round(Math.max(270, Math.min(width * 0.56, viewportHeight * 0.5))),
       panes: [
-        { ...plucking, x: 0, y: 0, width: 0.5, height: 1 },
-        { ...fretting, x: 0.5, y: 0, width: 0.5, height: 1 },
+        { shot: 'portrait', label: '', x: 0, y: 0, width: main, height: 1 },
+        { ...fretting, ...side, y: 0, height: showPlucking ? 0.5 : 1 },
+        ...(showPlucking ? [{ ...plucking, ...side, y: 0.5, height: 0.5 }] : []),
       ],
     };
+  }
+  if (!showPlucking) {
+    return { height: Math.round(width * 0.56), panes: [{ ...fretting, x: 0, y: 0, width: 1, height: 1 }] };
   }
   return {
     height: Math.round(width * 0.96),
@@ -79,18 +88,21 @@ export function stageLayout(width: number, viewportHeight: number, showPlucking:
 }
 
 /** Baixista 3D tocando a nota atual, com closes das duas mãos. */
-const BassistStage: React.FC<BassistStageProps> = ({
+const TeacherStage: React.FC<BassistStageProps & { teacher: TeacherAvatarId }> = ({
   tuning,
   cue,
   isPlaying,
   playerView,
   showPlucking,
+  fitHeight,
   onUnavailable,
+  teacher,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
   const [ready, setReady] = useState(false);
-  const layout = width > 0 ? stageLayout(width, window.innerHeight, showPlucking) : null;
+  const natural = width > 0 ? stageLayout(width, window.innerHeight, showPlucking) : null;
+  const layout = natural && fitHeight ? { ...natural, height: Math.round(fitHeight) } : natural;
 
   // O laço de desenho lê sempre a última versão, sem reiniciar a cena
   const live = useRef({ tuning, cue, isPlaying, playerView, layout, width, onUnavailable });
@@ -111,7 +123,7 @@ const BassistStage: React.FC<BassistStageProps> = ({
     canvas.setAttribute('aria-hidden', 'true');
     let scene: BassistScene;
     try {
-      scene = new BassistScene(canvas);
+      scene = new BassistScene(canvas, AVATAR_ART[teacher].bass[1]);
     } catch {
       live.current.onUnavailable();
       return;
@@ -184,7 +196,9 @@ const BassistStage: React.FC<BassistStageProps> = ({
     const theme = new MutationObserver(() => wake.current());
     theme.observe(document.documentElement, { attributes: true });
 
-    scene.load(MODEL_URL).then(
+    // Sem internet, só o professor padrão e os já usados estão guardados no aparelho
+    const load = scene.load(modelUrl(teacher)).catch(() => scene.load(modelUrl(DEFAULT_TEACHER_AVATAR)));
+    load.then(
       () => {
         if (disposed) return;
         loaded = true;
@@ -206,9 +220,9 @@ const BassistStage: React.FC<BassistStageProps> = ({
       scene.dispose();
       canvas.remove();
     };
-  }, []);
+  }, [teacher]);
 
-  useEffect(() => wake.current(), [cue, isPlaying, playerView, tuning, width, showPlucking]);
+  useEffect(() => wake.current(), [cue, isPlaying, playerView, tuning, width, showPlucking, fitHeight]);
 
   return (
     <div
@@ -216,7 +230,7 @@ const BassistStage: React.FC<BassistStageProps> = ({
       role="img"
       aria-label="Baixista tocando a nota atual, com foco nas duas mãos"
       className="bassist-stage relative w-full overflow-hidden rounded-2xl"
-      style={{ height: layout?.height ?? 280 }}
+      style={{ height: layout?.height ?? fitHeight ?? 280 }}
     >
       {!ready && (
         <div className="absolute inset-0 grid place-items-center text-sm text-white/80">Carregando o baixista...</div>
@@ -244,6 +258,12 @@ const BassistStage: React.FC<BassistStageProps> = ({
         ))}
     </div>
   );
+};
+
+/** Quem toca é o professor escolhido na galeria. Trocar de professor monta uma cena nova. */
+const BassistStage: React.FC<BassistStageProps> = (props) => {
+  const teacher = useContext(TeacherAvatarContext);
+  return <TeacherStage key={teacher} teacher={teacher} {...props} />;
 };
 
 export default BassistStage;

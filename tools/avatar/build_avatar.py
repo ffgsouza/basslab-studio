@@ -1,37 +1,56 @@
-"""Gera public/models/bassist/bassist.glb a partir dos dados do MakeHuman (CC0).
+"""Gera um modelo por professor da galeria a partir dos dados do MakeHuman (CC0).
 
 Fonte: pacote npm makehuman-data 0.0.2 (malha base, alvos, roupa, cabelo e pele do
 MakeHuman, liberados em CC0: static.makehumancommunity.org/about/license.html).
 
   npm pack makehuman-data && tar xzf makehuman-data-0.0.2.tgz
-  python3 tools/avatar/build_avatar.py package public/models/bassist/bassist.glb
+  python3 tools/avatar/build_avatar.py package public/models/bassist            # todos
+  python3 tools/avatar/build_avatar.py package public/models/bassist rock-homem # um só
 
 Requer numpy e Pillow. Unidade de saída: metro, Y para cima, personagem olhando para +Z.
 """
 import io
 import json
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageEnhance, ImageFilter
+from PIL import Image, ImageFilter
+
+sys.path.insert(0, str(Path(__file__).parent))
+from gear import Gear, rgb  # noqa: E402
+from teachers import MAN, TEACHERS  # noqa: E402
 
 ROOT = Path(sys.argv[1])
-OUT = Path(sys.argv[2])
+FOLDER = Path(sys.argv[2])
+SKELETONS = Path(__file__).parents[2] / 'src/components/avatar/__tests__/skeletons.json'
+
+if len(sys.argv) == 3:
+    # Um processo por professor, quatro por vez
+    pending, running, found = list(TEACHERS), [], {}
+    while pending or running:
+        while pending and len(running) < 4:
+            who = pending.pop(0)
+            running.append((who, subprocess.Popen([sys.executable, *sys.argv, who], stdout=subprocess.PIPE, text=True)))
+        who, process = running.pop(0)
+        out = process.communicate()[0]
+        if process.returncode:
+            sys.exit(f'{who}: falhou')
+        *_, summary, skeleton = out.strip().splitlines()
+        print(summary)
+        found[who] = json.loads(skeleton)
+    SKELETONS.write_text(json.dumps({who: found[who] for who in TEACHERS}) + '\n')
+    sys.exit()
+
+WHO = sys.argv[3]
+CFG = TEACHERS[WHO]
+OUT = FOLDER / f'{WHO}.glb'
 DATA = ROOT / 'public' / 'data'
 DM_TO_M = 0.1
-
-TARGETS = {
-    'data/targets/macrodetails/caucasian-male-young.target': 1.0,
-    'data/targets/macrodetails/universal-male-young-averagemuscle-averageweight.target': 0.75,
-    'data/targets/macrodetails/universal-male-young-maxmuscle-averageweight.target': 0.25,
-}
-CLOTHES = 'clothes/male_casualsuit06'
-HAIR = 'hair/short02'
-BROWS = 'eyebrows/eyebrow001'
+CLOTHES = f"clothes/{CFG['clothes']}"
 EYES = 'eyes/Low-Poly'
-SKIN = 'skins/young_caucasian_male/textures/young_lightskinned_male_diffuse2.png'
 
 # Ossos que se movem no app; os demais são fundidos no ancestral mais próximo da lista.
 SIDE_BONES = ['clavicle', 'upperarm01', 'lowerarm01', 'lowerarm02', 'wrist',
@@ -75,12 +94,33 @@ base = load_json(DATA / 'models' / 'human_full_size.json')
 verts = np.array(base['vertices'], float).reshape(-1, 3)
 target_names = sorted(load_json(ROOT / 'src/json/targets/target-list.json')['targets'])
 bin_targets = np.memmap(DATA / 'targets/targets.bin', np.int16, 'r').reshape(len(target_names), -1, 3)
-for name, amount in TARGETS.items():
-    verts = verts + bin_targets[target_names.index(name)] * 1e-3 * amount
+
+
+def shaped(shape):
+    v = verts
+    for name, amount in shape.items():
+        v = v + bin_targets[target_names.index(f'data/targets/macrodetails/{name}.target')] * 1e-3 * amount
+    return v
+
 
 bones = [b['name'] for b in base['bones']]
 parents = [b['parent'] for b in base['bones']]
 joints_idx = base['metadata']['joint_pos_idxs']
+
+
+def arm_length(v):
+    at = [v[joints_idx[f'{n}____{e}']].mean(0) for n, e in
+          (('upperarm01.L', 'head'), ('lowerarm01.L', 'head'), ('wrist.L', 'head'), ('finger3-3.L', 'tail'))]
+    return sum(np.linalg.norm(b - a) for a, b in zip(at, at[1:]))
+
+
+# Todos tocam o mesmo baixo com a mesma técnica: cada corpo é escalado para ter o alcance
+# do modelo com que as mãos foram ajustadas, e os ombros ficam na mesma altura.
+reference = shaped({**MAN, 'caucasian-male-young': 1.0})
+verts = shaped(CFG['shape'])
+verts = verts * (arm_length(reference) / arm_length(verts))
+shoulder = joints_idx['upperarm01.L____head']
+verts = verts + (reference[shoulder].mean(0) - verts[shoulder].mean(0)) * [0, 1, 1]
 
 
 def joint(name, end='head'):
@@ -208,8 +248,61 @@ def primitive(v, q, uv, qu, w, normals=None):
     return dict(pos=v[order[:, 0]] * DM_TO_M, nor=normals[order[:, 0]], uv=t, joints=top, weights=tw, tris=tris)
 
 
+# --- Cabeça: medidas para cabelo, barba e acessórios -------------------------------------
+flesh = np.zeros(len(verts), bool)
+flesh[np.unique(quads[mats == 0])] = True
+eye_l, eye_r = joint('eye.L'), joint('eye.R')
+skull = verts[flesh & (base_w[:, KEEP.index('head')] > 0.9)]
+top = skull[:, 1].max()
+upper = skull[skull[:, 1] > eye_l[1]]
+crown = upper[np.abs(upper[:, 1] - eye_l[1] - 0.45) < 0.2]
+eye_gap = eye_l[0] - eye_r[0]
+center = np.array([0, eye_l[1] + 0.12, (crown[:, 2].max() + crown[:, 2].min()) / 2])
+ears = skull[np.abs(skull[:, 1] - eye_l[1] + 0.15) < 0.35]
+ear = ears[ears[:, 0].argmax()]
+nose = skull[(np.abs(skull[:, 0]) < 0.1) & (skull[:, 1] < eye_l[1])]
+nose_tip = nose[nose[:, 2].argmax()]
+front = skull[(np.abs(skull[:, 0]) < 0.12) & (skull[:, 2] > center[2])]
+chin_y = front[:, 1].min()
+
+HEAD = dict(
+    center=center, radii=np.array([crown[:, 0].max(), top - center[1], np.ptp(crown[:, 2]) / 2]),
+    eyes=[eye_l, eye_r], ear=ear, lens_z=nose_tip[2] - 0.17, hairline=eye_l[1] + 0.72,
+    shoulder=joint('upperarm01.L')[1])
+
+
+def beard_amount(p, kind):
+    """Quanto de barba há em cada ponto do rosto, de 0 a 1."""
+    u = np.abs(p[:, 0]) / (eye_gap / 2)
+    down = (nose_tip[1] - p[:, 1]) / (nose_tip[1] - chin_y)   # 0 na ponta do nariz, 1 no queixo
+    face = p[:, 2] > ear[2] - 0.05
+    step = lambda e0, e1, x: np.clip((x - e0) / (e1 - e0), 0, 1)
+    lips = (u / 0.95) ** 2 + ((down - 0.45) / 0.15) ** 2 < 1
+    moustache = step(0.12, 0.2, down) * (1 - step(0.34, 0.42, down)) * (1 - step(0.75, 1.05, u))
+    # A linha da barba sobe do canto da boca até a costeleta
+    line = 0.52 - 0.32 * np.clip(u - 0.9, 0, 1.3) ** 1.3
+    jaw = step(line - 0.06, line + 0.08, down) * (1 - step(1.3, 1.5, down))
+    if kind == 'moustache':
+        amount = moustache
+    elif kind == 'goatee':
+        amount = np.maximum(moustache, jaw * (1 - step(0.8, 1.05, u)))
+    else:
+        amount = np.maximum(moustache, jaw)
+    return np.where(lips | ~face, 0, amount)
+
+
 # --- Corpo: só o que a roupa não cobre -------------------------------------------------
 cv, cq, cuv, cqu, cw, hidden, cdir = fit_proxy(CLOTHES)
+# Paletó aberto e gravata ficam atrás do baixo: a barriga não passa da pele mais uma folga
+torso = verts[flesh & (base_w[:, [KEEP.index(n) for n in KEEP if n[0] in 'ulwmf']].sum(1) < 0.2)]
+for i in np.flatnonzero((cv[:, 2] > 0) & (cv[:, 1] < joint('upperarm01.L')[1] - 1.6)):
+    near = torso[(np.abs(torso[:, 1] - cv[i, 1]) < 0.25) & (np.abs(torso[:, 0] - cv[i, 0]) < 0.35)]
+    if len(near):
+        cv[i, 2] = min(cv[i, 2], near[:, 2].max() + 0.04)
+if CFG.get('beard') in ('full', 'short'):
+    depth = {'full': 0.11, 'short': 0.035}[CFG['beard']]
+    growth = beard_amount(verts, CFG['beard']) * (base_w[:, KEEP.index('head')] > 0.5) * flesh
+    verts = verts + smooth_normals(verts, quads[mats == 0]) * (growth * depth)[:, None]
 body = mats == 0
 body &= ~hidden[quads].all(1)
 # Pés e tornozelos ficam fora do quadro
@@ -301,43 +394,160 @@ n_img[:] = (pink * (1 - t_l) + lunula * t_l)[:, None] * (1 - t_e[:, None]) + edg
 nail_t = Image.fromarray(n_img[::-1].astype(np.uint8))
 
 # --- Texturas --------------------------------------------------------------------------
-def encode(img, fmt='JPEG', **kw):
+def encode(img, fmt='WEBP', **kw):
     buf = io.BytesIO()
     img.save(buf, fmt, **kw)
-    return buf.getvalue(), 'image/jpeg' if fmt == 'JPEG' else 'image/png'
+    return buf.getvalue(), f'image/{fmt.lower()}'
 
 
-skin = Image.open(DATA / SKIN).convert('RGB').resize((1024, 1024), Image.LANCZOS)
+def recolor(img, color, mask=None, contrast=1.0):
+    """Troca a cor e mantém a sombra do desenho original."""
+    a = np.asarray(img.convert('RGB')).astype(float)
+    light = a @ [0.3, 0.59, 0.11]
+    where = np.ones(light.shape, bool) if mask is None else mask
+    level = np.percentile(light[where], 60)
+    shade = np.clip(1 + (light / max(level, 1) - 1) * contrast, 0.25, 1.5)
+    target = np.array([int(color[i:i + 2], 16) for i in (1, 3, 5)], float)
+    out = np.where(where[..., None], shade[..., None] * target, a)
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
-cloth = Image.open(cdir / 'textures/male_casualsuit06_diffuse.png').convert('RGB')
-ca = np.asarray(cloth).astype(float)
-gray = ca.min(2)
-shirt = np.zeros(gray.shape, bool)
-shirt[:int(gray.shape[0] * 0.42)] = True
-# Camiseta preta lisa: mantém só a sombra das dobras
-folds = np.asarray(cloth.convert('L').filter(ImageFilter.GaussianBlur(2))).astype(float)
-folds = np.where(folds > 170, folds, 205) / 205
-ca[shirt] = np.stack([folds * 33, folds * 33, folds * 37], -1)[shirt]
-ca[~shirt] = ca[~shirt] * [0.42, 0.46, 0.55]
-cloth = Image.fromarray(np.clip(ca, 0, 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS)
-cloth_n = Image.open(cdir / 'textures/male_casualsuit06_normal.png').convert('RGB')
 
-hv, hq, huv, hqu, hw, _, hdir = fit_proxy(HAIR)
-bv, bq, buv, bqu, bw, _, bdir = fit_proxy(BROWS)
+SIZE = 1024
+skin = Image.open(DATA / 'skins' / CFG['skin']).convert('RGB').resize((SIZE, SIZE), Image.LANCZOS)
+sa = np.asarray(skin).astype(float)
+# Onde cada ponto da textura cai no rosto: serve para medir o tom e pintar a barba
+face_q = np.flatnonzero((mats == 0) & (base_w[quads][:, :, KEEP.index('head')] > 0.5).all(1))
+where = np.full((SIZE, SIZE, 3), np.nan)
+for f in face_q:
+    for tri in ([0, 1, 2], [0, 2, 3]):
+        t = uvs[quvs[f][tri]] * [SIZE, -SIZE] + [0, SIZE]
+        lo, hi = np.floor(t.min(0)).astype(int), np.ceil(t.max(0)).astype(int) + 1
+        lo, hi = np.clip(lo, 0, SIZE), np.clip(hi, 0, SIZE)
+        if (hi <= lo).any():
+            continue
+        gx, gy = np.meshgrid(np.arange(lo[0], hi[0]) + 0.5, np.arange(lo[1], hi[1]) + 0.5)
+        m = np.array([t[1] - t[0], t[2] - t[0]]).T
+        if abs(np.linalg.det(m)) < 1e-9:
+            continue
+        ab = np.linalg.solve(m, np.stack([gx.ravel() - t[0, 0], gy.ravel() - t[0, 1]]))
+        ok = (ab[0] > -0.05) & (ab[1] > -0.05) & (ab.sum(0) < 1.05)
+        c = verts[quads[f][tri]]
+        pts = c[0] + ab[0][:, None] * (c[1] - c[0]) + ab[1][:, None] * (c[2] - c[0])
+        ys, xs = gy.ravel()[ok].astype(int), gx.ravel()[ok].astype(int)
+        where[ys, xs] = pts[ok]
+known = ~np.isnan(where[..., 0])
+cheek = known & (np.abs(np.nan_to_num(where[..., 0])) < 0.75) & (np.nan_to_num(where[..., 2]) > center[2] + 0.6)
+tone = np.array([int(CFG['tone'][i:i + 2], 16) for i in (1, 3, 5)], float)
+# A luz do palco estoura as peles claras: elas entram mais escuras e quentes
+tone *= np.array([0.95, 0.83, 0.75]) ** np.clip((tone.mean() - 95) / 75, 0, 1.1)
+sa = np.clip(sa * (tone / np.median(sa[cheek], 0)), 0, 255)
+if CFG.get('beard'):
+    amount = np.zeros((SIZE, SIZE))
+    amount[known] = beard_amount(where[known], CFG['beard'])
+    speck = np.random.default_rng(3).random((SIZE, SIZE))
+    strength = {'stubble': 0.5, 'short': 0.86, 'full': 0.97, 'moustache': 0.95, 'goatee': 0.94}[CFG['beard']]
+    amount = np.asarray(Image.fromarray((amount * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2.2))) / 255
+    amount = (amount * strength * (0.72 + 0.4 * speck)).clip(0, 1)[..., None]
+    hair_c = np.array([int(CFG['beard_color'][i:i + 2], 16) for i in (1, 3, 5)], float)
+    sa = sa * (1 - amount) + hair_c * (0.75 + 0.5 * speck[..., None]) * amount
+if not CFG['hair'] and 'locs' not in CFG['gear']:
+    # Raiz do cabelo pintada, para não aparecer careca sob o volume
+    root = np.zeros((SIZE, SIZE))
+    p = where[known]
+    root[known] = np.clip((p[:, 1] - HEAD['hairline'] + 0.05 + np.clip(center[2] + 0.55 - p[:, 2], 0, 1) * 1.1) / 0.12, 0, 1)
+    root = np.asarray(Image.fromarray((root * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3)))[..., None] / 255
+    hc = np.array([int(CFG['hair_color'][i:i + 2], 16) for i in (1, 3, 5)], float)
+    sa = sa * (1 - root * 0.85) + hc * root * 0.85
+skin = Image.fromarray(np.clip(sa, 0, 255).astype(np.uint8))
+
+cloth = Image.open(cdir / f"textures/{CFG['clothes']}_diffuse.png").convert('RGB')
+is_top = np.zeros((cloth.height, cloth.width), bool)
+is_top[:int(cloth.height * 0.42)] = True
+if CFG['clothes'] == 'female_casualsuit01':
+    is_top[int(cloth.height * 0.56):, int(cloth.width * 0.72):] = True   # mangas
+if CFG['clothes'] == 'male_elegantsuit01':
+    # O terno é uma peça só: clareia o pano e preserva a camisa
+    a = np.asarray(cloth).astype(float)
+    dark = a.max(2) < 110
+    cloth = recolor(cloth, CFG['top'], dark, 0.5)
+else:
+    # A estampa original some; ficam só as dobras, que vêm do mapa de normais
+    top_img = np.full((cloth.height, cloth.width, 3), [int(CFG['top'][i:i + 2], 16) for i in (1, 3, 5)], np.uint8)
+    low = np.asarray(recolor(cloth, CFG['bottom'], ~is_top, 0.9))
+    cloth = Image.fromarray(np.where(is_top[..., None], top_img, low).astype(np.uint8))
+cloth = cloth.resize((768, 768), Image.LANCZOS)
+normal_file = cdir / f"textures/{CFG['clothes']}_normal.png"
+cloth_n = Image.open(normal_file).convert('RGB').resize((768, 768), Image.LANCZOS) if normal_file.exists() else None
+
+
+def proxy_mesh(path, texture, color, size=512, contrast=0.9, cutout=True, reshape=None):
+    v, q, uv, qu, w, _, folder = fit_proxy(path)
+    if reshape:
+        v = reshape(v)
+    img = Image.open(texture(folder)).convert('RGBA').resize((size, size), Image.LANCZOS)
+    alpha = img.getchannel('A')
+    seen = np.asarray(alpha) > 40 if cutout else None
+    img = recolor(img, color, seen, contrast).convert('RGBA')
+    if cutout:
+        img.putalpha(alpha)
+    return primitive(v, q, uv, qu, w), encode(img, quality=82, alpha_quality=80), v
+
+
+diffuse = lambda folder: next((folder / 'textures').glob('*diffuse.png'))
+brow_p, brow_e, _ = proxy_mesh(f"eyebrows/{CFG['brows']}", lambda f: next((f / 'textures').glob('*.png')),
+                               CFG.get('brow_color', CFG.get('beard_color', CFG['hair_color'])), 256, 0.4)
 ev, eq, euv, equ, ew, _, edir = fit_proxy(EYES)
-hair_t = Image.open(next((hdir / 'textures').glob('*diffuse.png'))).convert('RGBA')
-brow_t = Image.open(next((bdir / 'textures').glob('*.png'))).convert('RGBA').resize((256, 256))
 eye_t = Image.open(edir / 'textures/brown_eye.png').convert('RGBA').resize((256, 256))
 
 meshes = [
-    ('skin', rest, encode(skin, quality=88), None, 'OPAQUE'),
+    ('skin', rest, encode(skin, quality=84), None, 'OPAQUE'),
     ('hands', hands, None, None, 'OPAQUE'),
-    ('nails', nails, encode(nail_t, 'PNG'), None, 'OPAQUE'),
-    ('clothes', primitive(cv, cq, cuv, cqu, cw), encode(cloth, quality=85), encode(cloth_n, quality=88), 'OPAQUE'),
-    ('hair', primitive(hv, hq, huv, hqu, hw), encode(hair_t, 'PNG'), None, 'MASK'),
-    ('brows', primitive(bv, bq, buv, bqu, bw), encode(brow_t, 'PNG'), None, 'BLEND'),
-    ('eyes', primitive(ev, eq, euv, equ, ew), encode(eye_t, 'PNG'), None, 'MASK'),
+    ('nails', nails, encode(nail_t, quality=80), None, 'OPAQUE'),
+    ('clothes', primitive(cv, cq, cuv, cqu, cw), encode(cloth, quality=82), cloth_n and encode(cloth_n, quality=82), 'OPAQUE'),
+    ('brows', brow_p, brow_e, None, 'BLEND'),
+    ('eyes', primitive(ev, eq, euv, equ, ew), encode(eye_t, quality=88), None, 'MASK'),
 ]
+if CFG['hair']:
+    def trim_fringe(v):
+        """Corta a franja na altura da sobrancelha, para o rosto aparecer."""
+        limit = eye_l[1] + CFG['fringe']
+        over_face = (v[:, 2] > center[2] + 0.45) & (np.abs(v[:, 0]) < eye_gap * 0.98) & (v[:, 1] < limit)
+        v = v.copy()
+        v[over_face, 1] = limit + (v[over_face, 1] - limit) * 0.06
+        return v
+
+    hair_p, hair_e, hv = proxy_mesh(f"hair/{CFG['hair']}", diffuse, CFG['hair_color'],
+                                    reshape=trim_fringe if 'fringe' in CFG else None)
+    if CFG.get('streak'):
+        # Mecha colorida de um lado da franja
+        side = (hair_p['pos'][:, 0] > 0.028) & (hair_p['pos'][:, 0] < 0.075) & (hair_p['pos'][:, 2] > center[2] * DM_TO_M + 0.02)
+        hair_p['col'] = np.where(side[:, None], rgb(CFG['streak']) / np.maximum(rgb(CFG['hair_color']), 0.02), 1.0).clip(0, 60)
+    meshes.append(('hair', hair_p, hair_e, None, 'MASK'))
+if CFG.get('hat'):
+    hat, color, band = CFG['hat']
+    hat_p, hat_e, hat_v = proxy_mesh(f'clothes/{hat}', lambda f: f / 'textures/fedora_texture_grey.png', color, 256, 0.7, cutout=False)
+    HEAD['hat'] = hat_v
+    meshes.append(('hat', hat_p, hat_e, None, 'MASK'))
+
+
+def head_bound(mesh):
+    joints = np.zeros((len(mesh['pos']), 4), int)
+    joints[:, 0] = KEEP.index('head')
+    weights = np.zeros((len(mesh['pos']), 4))
+    weights[:, 0] = 1
+    return dict(pos=mesh['pos'] * DM_TO_M, nor=mesh['nor'], col=mesh['col'], tris=mesh['tris'],
+                uv=np.zeros((len(mesh['pos']), 2)), joints=joints, weights=weights)
+
+
+if CFG['gear'] or CFG.get('hat'):
+    gear = Gear(HEAD)
+    if CFG.get('hat'):
+        gear.hat_band(CFG['hat'][2])
+    for piece in CFG['gear']:
+        gear.make(piece, CFG)
+    meshes.append(('gear', head_bound(gear.mesh()), None, None, 'OPAQUE'))
+    if 'lens' in CFG['gear']:
+        meshes.append(('lens', head_bound(gear.lens_mesh(CFG).mesh()), None, None, 'BLEND'))
 
 # --- GLB -------------------------------------------------------------------------------
 blob = bytearray()
@@ -390,7 +600,7 @@ images, textures, materials, gmeshes = [], [], [], []
 
 def texture(enc):
     images.append({'bufferView': view(enc[0]), 'mimeType': enc[1]})
-    textures.append({'source': len(images) - 1, 'sampler': 0})
+    textures.append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(images) - 1}}})
     return {'index': len(textures) - 1}
 
 
@@ -404,6 +614,8 @@ for name, p, tex, nrm, alpha in meshes:
         pbr['baseColorTexture'] = {'index': 0}
     if nrm:
         mat['normalTexture'] = texture(nrm)
+    if name == 'lens':
+        pbr['baseColorFactor'] = [1, 1, 1, 0.45]
     if alpha != 'OPAQUE':
         mat.update(alphaMode=alpha, doubleSided=True)
         if alpha == 'MASK':
@@ -416,6 +628,12 @@ for name, p, tex, nrm, alpha in meshes:
         'TEXCOORD_0': accessor(np.round(np.clip(p['uv'], 0, 1) * 65535).astype(np.uint16), 5123, 'VEC2', normalized=True),
         'JOINTS_0': accessor(p['joints'].astype(np.uint8), 5121, 'VEC4'),
     }
+    if 'col' in p:
+        if p['col'].max() > 1:
+            attrs['COLOR_0'] = accessor(p['col'].astype(np.float32), 5126, 'VEC3')
+        else:
+            shade = np.pad(np.round(p['col'] * 255), ((0, 0), (0, 1)), constant_values=255)
+            attrs['COLOR_0'] = accessor(shade.astype(np.uint8), 5121, 'VEC4', normalized=True)
     # Pesos em 8 bits somando exatamente 255
     w8 = np.round(p['weights'] * 255).astype(int)
     w8[:, 0] += 255 - w8.sum(1)
@@ -434,6 +652,7 @@ while len(blob) % 4:
 gltf = {'asset': {'version': '2.0', 'generator': 'basslab build_avatar.py', 'copyright': 'MakeHuman assets, CC0'},
         'scene': 0, 'scenes': [{'nodes': scene_nodes}], 'nodes': nodes, 'skins': skins, 'meshes': gmeshes,
         'materials': materials, 'textures': textures, 'images': images,
+        'extensionsUsed': ['EXT_texture_webp'], 'extensionsRequired': ['EXT_texture_webp'],
         'samplers': [{'magFilter': 9729, 'minFilter': 9987}], 'accessors': accessors,
         'bufferViews': views, 'buffers': [{'byteLength': len(blob)}]}
 js = json.dumps(gltf, separators=(',', ':')).encode()
@@ -441,8 +660,8 @@ js += b' ' * (-len(js) % 4)
 OUT.parent.mkdir(parents=True, exist_ok=True)
 OUT.write_bytes(struct.pack('<III', 0x46546C67, 2, 28 + len(js) + len(blob)) + struct.pack('<II', len(js), 0x4E4F534A)
                 + js + struct.pack('<II', len(blob), 0x004E4942) + bytes(blob))
-# Esqueleto em repouso, usado pelos testes de alcance e por fit_hands.fit.ts
+# Esqueleto em repouso: vai para o arquivo que os testes de alcance usam
 skeleton = {name.replace('.', '_'): [(joint(name) * DM_TO_M).round(5).tolist(), (joint(name, 'tail') * DM_TO_M).round(5).tolist()]
             for name in KEEP}
-(Path(__file__).parents[2] / 'src/components/avatar/__tests__/skeleton.json').write_text(json.dumps(skeleton) + '\n')
 print(OUT, OUT.stat().st_size // 1024, 'KB')
+print(json.dumps(skeleton))

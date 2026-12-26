@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   Circle,
+  Clapperboard,
   Gamepad2,
   Music2,
   Pause,
@@ -108,6 +109,7 @@ interface SimulatorViewProps {
     scaleOverlay?: { rootPc: number; scaleId: string };
   } | null;
   onLaunchMinigame: () => void;
+  onOpenVideoLesson: () => void;
   onOpenImporter: () => void;
   onPracticeCompleted?: (accuracy: number, score: number) => void;
   onTelemetryChange?: (t: {
@@ -134,6 +136,7 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
   latencyCalibrated,
   activeLessonMeta,
   onLaunchMinigame,
+  onOpenVideoLesson,
   onOpenImporter,
   onPracticeCompleted,
   onTelemetryChange,
@@ -935,6 +938,15 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
             className="desk-btn flex items-center justify-center"
           >
             <Music2 className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenVideoLesson}
+            title="Ver como vídeo-aula, com partitura"
+            aria-label="Ver como vídeo-aula, com partitura"
+            className="desk-btn flex items-center justify-center"
+          >
+            <Clapperboard className="h-4 w-4" />
           </button>
           <button
             type="button"
