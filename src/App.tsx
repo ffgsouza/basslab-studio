@@ -14,6 +14,7 @@ import { SongImporterView } from './components/SongImporterView';
 import { TechniquesView } from './components/TechniquesView';
 import { TopBar } from './components/TopBar';
 import { TunerView } from './components/TunerView';
+import { VideoLessonView } from './components/videoLesson/VideoLessonView';
 import { YouTubeStudioView } from './components/YouTubeStudioView';
 import { ACADEMIC_CURRICULUM, AcademicLesson } from './curriculum/academicCurriculum';
 import {
@@ -45,6 +46,8 @@ export const App: React.FC = () => {
   const [agentOpen, setAgentOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1600 : false
   );
+  /** Vídeo-aula em tela cheia: só partitura, baixista e player */
+  const [immersive, setImmersive] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [openConfigSignal, setOpenConfigSignal] = useState<number>(0);
   const [pendingAIPrompt, setPendingAIPrompt] = useState<{ id: number; text: string } | null>(null);
@@ -140,7 +143,7 @@ export const App: React.FC = () => {
   const handleSelectPresetFromSidebar = useCallback((song: PlayableSong) => {
     setRawSong(song);
     setActiveLessonId(null);
-    setActiveTab('simulator');
+    setActiveTab((prev) => (prev === 'lesson' ? prev : 'simulator'));
   }, []);
 
   const handleStartLesson = useCallback(
@@ -239,7 +242,7 @@ export const App: React.FC = () => {
     <TeacherNameContext.Provider value={teacherDisplayName(store.profile)}>
     <TeacherAvatarContext.Provider value={store.profile.teacherAvatar || DEFAULT_TEACHER_AVATAR}>
     <div className="desk-shell flex h-dvh w-screen flex-col overflow-hidden">
-      <TopBar
+      {!immersive && <TopBar
         songTitle={adaptedSong.title}
         songBpm={adaptedSong.bpm}
         tuningId={store.preferences.tuningId}
@@ -261,15 +264,15 @@ export const App: React.FC = () => {
         teacherAvatar={store.profile.teacherAvatar || DEFAULT_TEACHER_AVATAR}
         theme={activeTheme}
         onChangeTheme={(theme) => setStore((prev) => updatePreferences(prev, { theme }))}
-      />
+      />}
 
       {/* Trilho de navegação + Biblioteca + área de estudo + Professor IA, com divisores ajustáveis */}
       <WorkspaceLayout
-        nav={<AppNav variant="rail" activeTab={activeTab} onSelectTab={setActiveTab} />}
-        libraryOpen={leftOpen}
+        nav={!immersive && <AppNav variant="rail" activeTab={activeTab} onSelectTab={setActiveTab} />}
+        libraryOpen={leftOpen && !immersive}
         library={
           <LibrarySidebar
-            isOpen={leftOpen}
+            isOpen={leftOpen && !immersive}
             onClose={() => setLeftOpen(false)}
             tuning={tuning}
             store={store}
@@ -279,10 +282,10 @@ export const App: React.FC = () => {
             onSelectPresetSong={handleSelectPresetFromSidebar}
           />
         }
-        agentOpen={agentOpen}
+        agentOpen={agentOpen && !immersive}
         agent={
           <AgentSidebar
-            isOpen={agentOpen}
+            isOpen={agentOpen && !immersive}
             onClose={() => setAgentOpen(false)}
             openConfigSignal={openConfigSignal}
             tuning={tuning}
@@ -314,10 +317,24 @@ export const App: React.FC = () => {
                 latencyCalibrated={store.preferences.latencyMs !== null}
                 activeLessonMeta={activeLessonMeta}
                 onLaunchMinigame={() => setActiveTab('minigame')}
+                onOpenVideoLesson={() => setActiveTab('lesson')}
                 onOpenImporter={() => setActiveTab('importer')}
                 onPracticeCompleted={handlePracticeCompleted}
                 onTelemetryChange={setSimTelemetry}
                 onAskAI={handleAskContextualAI}
+              />
+            )}
+
+            {activeTab === 'lesson' && (
+              <VideoLessonView
+                song={adaptedSong}
+                tuning={tuning}
+                orientation={store.preferences.orientation}
+                showNoteNames={store.preferences.showNoteNames}
+                libraryOpen={leftOpen}
+                onOpenLibrary={() => setLeftOpen(true)}
+                immersive={immersive}
+                onChangeImmersive={setImmersive}
               />
             )}
 
@@ -407,7 +424,7 @@ export const App: React.FC = () => {
 
       </WorkspaceLayout>
 
-      <AppNav variant="bar" activeTab={activeTab} onSelectTab={setActiveTab} />
+      {!immersive && <AppNav variant="bar" activeTab={activeTab} onSelectTab={setActiveTab} />}
       {profileOpen && (
         <ProfileDialog
           profile={store.profile}
