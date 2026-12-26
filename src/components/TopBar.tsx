@@ -18,9 +18,11 @@ import { AudioInputState, audioInputManager } from '../audio/pitchDetector';
 import { AppThemeId } from '../curriculum/progressStore';
 import { BASS_TUNINGS } from '../music/tuning';
 import { BassConfigId } from '../music/types';
+import { TeacherAvatarId } from '../profile/teacherAvatars';
 import { useTeacherName } from '../profile/TeacherNameContext';
 import { BrandMark } from './BrandMark';
 import { HelpButton } from './HelpButton';
+import { TeacherAvatar } from './teacher/TeacherAvatar';
 
 interface TopBarProps {
   songTitle: string;
@@ -41,6 +43,7 @@ interface TopBarProps {
   onOpenAIConfig: () => void;
   onOpenProfile: () => void;
   aiConfigured: boolean;
+  teacherAvatar: TeacherAvatarId;
   theme: AppThemeId;
   onChangeTheme: (theme: AppThemeId) => void;
 }
@@ -72,6 +75,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenAIConfig,
   onOpenProfile,
   aiConfigured,
+  teacherAvatar,
   theme,
   onChangeTheme,
 }) => {
@@ -351,7 +355,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 className="desk-btn flex w-full items-center justify-center gap-2 px-3 text-[13px] font-semibold"
               >
                 <UserRound className="h-[18px] w-[18px]" />
-                <span>Nome do professor e seu perfil</span>
+                <span>Escolher professor e editar perfil</span>
               </button>
               <button
                 type="button"
@@ -379,7 +383,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           agentOpen ? 'desk-btn-soft-accent' : 'desk-btn'
         }`}
       >
-        <Bot className="h-[18px] w-[18px]" />
+        <TeacherAvatar id={teacherAvatar} crop="rosto" className="-my-1 h-7 w-7 shrink-0 rounded-full" />
         <span className="hidden max-w-[160px] truncate xl:inline">{teacherName}</span>
       </button>
     </header>

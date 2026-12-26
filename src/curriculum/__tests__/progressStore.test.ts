@@ -51,7 +51,7 @@ describe('exportar e importar progresso', () => {
   });
 
   it('leva o perfil do aluno no backup', () => {
-    const tablet = { ...base(), profile: { teacherName: 'Nina', studentName: 'Rui', story: 'Toco há 2 anos', memories: ['A'] } };
+    const tablet = { ...base(), profile: { teacherName: 'Nina', teacherAvatar: 'jazz-mulher' as const, studentName: 'Rui', story: 'Toco há 2 anos', memories: ['A'] } };
     expect(importStoreJson(exportStoreJson(tablet), base()).profile).toEqual(tablet.profile);
   });
 

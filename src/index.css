@@ -675,3 +675,33 @@ body[data-resizing] iframe {
 .bassist-stage {
   background: radial-gradient(ellipse 75% 90% at 38% 38%, #6d717d 0%, #3b3e48 48%, #1b1c22 100%);
 }
+
+/* Retrato do professor (components/teacher). Os gestos são transições curtas disparadas por temporizador. */
+.teacher-avatar {
+  display: block;
+}
+
+.teacher-head {
+  transform: translate(var(--head-x, 0), var(--head-y, 0)) rotate(var(--head-tilt, 0));
+  transform-origin: 120px 165px;
+  transition: transform 0.7s ease-in-out;
+}
+
+.teacher-gaze {
+  transform: translate(var(--gaze-x, 0), var(--gaze-y, 0));
+  transition: transform 0.18s ease-out;
+}
+
+.teacher-lid,
+.teacher-mouth {
+  display: none;
+}
+
+.teacher-avatar[data-blink] .teacher-lid,
+.teacher-avatar:not([data-mouth]) .teacher-mouth[data-shape="fechada"],
+.teacher-avatar[data-mouth="fechada"] .teacher-mouth[data-shape="fechada"],
+.teacher-avatar[data-mouth="meia"] .teacher-mouth[data-shape="meia"],
+.teacher-avatar[data-mouth="aberta"] .teacher-mouth[data-shape="aberta"],
+.teacher-avatar[data-mouth="redonda"] .teacher-mouth[data-shape="redonda"] {
+  display: inline;
+}

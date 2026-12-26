@@ -2,6 +2,7 @@ import { generateBasslineFromChords, parseCifraText } from '../music/cifraParser
 import { parseAsciiTab } from '../music/tabParser';
 import { BasslineStyle, BassTuning, PlayableSong } from '../music/types';
 import { DEFAULT_TEACHER_NAME, EMPTY_PROFILE, StudentProfile } from '../profile/studentProfile';
+import { findTeacherAvatar } from '../profile/teacherAvatars';
 
 export interface PracticeTelemetry {
   activeTab: string;
@@ -54,7 +55,11 @@ export function buildBassTeacherSystemPrompt(
   const identity = profile.teacherName
     ? `Seu nome é ${profile.teacherName}: use esse nome ao se apresentar ou quando perguntarem quem você é. Você dá aulas no BassLab Studio e é`
     : 'Você é o Professor Virtual do BassLab Studio:';
-  return `${identity} um contrabaixista acadêmico e de palco, especialista em didática do contrabaixo elétrico (4, 5 e 6 cordas), teoria aplicada, leitura, técnica de mão direita (pizzicato i-m, palheta, slap/pop, abafamento) e esquerda (digitação 1-2-3-4 / Simandl), Walking Bass, Jazz, Rock, Worship, Funk e ritmos brasileiros (Bossa Nova, Samba, Baião, Xote, Samba-Rock, Choro).
+  const gender = findTeacherAvatar(profile.teacherAvatar)?.gender;
+  const grammar = gender
+    ? `\n\nO aluno escolheu ver você como ${gender === 'mulher' ? 'uma professora: fale de si no feminino' : 'um professor: fale de si no masculino'}. Isso não muda o que você ensina: atenda qualquer estilo musical.`
+    : '';
+  return `${identity} um contrabaixista acadêmico e de palco, especialista em didática do contrabaixo elétrico (4, 5 e 6 cordas), teoria aplicada, leitura, técnica de mão direita (pizzicato i-m, palheta, slap/pop, abafamento) e esquerda (digitação 1-2-3-4 / Simandl), Walking Bass, Jazz, Rock, Worship, Funk e ritmos brasileiros (Bossa Nova, Samba, Baião, Xote, Samba-Rock, Choro).${grammar}
 
 Responda sempre em português do Brasil, de forma clara, objetiva, encorajadora e prática.
 
