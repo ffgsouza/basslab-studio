@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { callAI } from '../aiClient';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { callAI, loadAIConfig, OPENROUTER_DEFAULT_MODEL, testAIConnection } from '../aiClient';
 import {
   buildBassTeacherSystemPrompt,
   extractGeneratedExercises,
@@ -36,7 +36,7 @@ describe('AI Client & Bass Teacher Engine', () => {
       )
     );
     const orRes = await callAI(
-      { provider: 'openrouter', model: 'google/gemini-2.5-flash', apiKey: 'or-key', baseUrl: '' },
+      { provider: 'openrouter', model: 'google/gemini-3.8-flash', apiKey: 'or-key', baseUrl: '' },
       'System prompt',
       [{ role: 'user', content: 'Ola' }],
       {},
@@ -139,5 +139,45 @@ describe('AI Client & Bass Teacher Engine', () => {
     const speech = stripExerciseBlocksForSpeech(reply);
     expect(speech).not.toContain('cifraText');
     expect(speech).toContain('exercício interativo');
+  });
+});
+
+describe('Claude Haiku 5.5 no OpenRouter', () => {
+  const haiku = { provider: 'openrouter' as const, model: OPENROUTER_DEFAULT_MODEL, apiKey: 'or-key', baseUrl: '' };
+  const reply = (content: string, finish_reason = 'stop') =>
+    vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ finish_reason, message: { content } }] }), { status: 200 })
+    );
+  const sentBody = (mock: ReturnType<typeof reply>) => JSON.parse(mock.mock.calls[0][1].body);
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('não envia temperature e deixa folga para o raciocínio, inclusive no teste de conexão', async () => {
+    const mock = reply('OK');
+    await expect(testAIConnection(haiku, mock as unknown as typeof fetch)).resolves.toBe('OK');
+    expect(sentBody(mock)).not.toHaveProperty('temperature');
+    expect(sentBody(mock).max_tokens).toBeGreaterThan(4000);
+  });
+
+  it('mantém temperature nos modelos que a aceitam', async () => {
+    const mock = reply('OK');
+    await callAI({ ...haiku, model: 'google/gemini-3.8-flash' }, 's', [{ role: 'user', content: 'x' }], {}, mock as unknown as typeof fetch);
+    expect(sentBody(mock).temperature).toBe(0.45);
+  });
+
+  it('explica quando o raciocínio consome todo o limite', async () => {
+    await expect(
+      callAI(haiku, 's', [{ role: 'user', content: 'x' }], {}, reply('', 'length') as unknown as typeof fetch)
+    ).rejects.toThrow(/raciocinando/);
+  });
+
+  it('troca só a sugestão antiga salva no navegador e preserva a chave', () => {
+    const load = (saved: object) => {
+      vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(saved) });
+      return loadAIConfig();
+    };
+    const old = load({ provider: 'openrouter', model: 'google/gemini-2.5-flash', apiKey: 'k' });
+    expect([old.model, old.apiKey]).toEqual([OPENROUTER_DEFAULT_MODEL, 'k']);
+    expect(load({ provider: 'openrouter', model: 'openai/gpt-4o' }).model).toBe('openai/gpt-4o');
   });
 });

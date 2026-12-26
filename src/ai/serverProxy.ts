@@ -3,6 +3,7 @@ import {
   AIProviderId,
   callAI,
   ChatMessage,
+  OPENROUTER_DEFAULT_MODEL,
   SERVER_ACCESS_TOKEN_HEADER,
   SERVER_DEFAULT_MODEL_TOKEN,
 } from './aiClient';
@@ -23,14 +24,13 @@ export interface AIProxyEnv {
   AI_MODEL?: string;
   /** "true" permite que o front escolha o modelo; senão o servidor usa sempre AI_MODEL. */
   AI_ALLOW_CLIENT_MODEL?: string;
-  /** Teto de tokens de saída por chamada (padrão 1400). */
+  /** Teto de tokens do texto por chamada (padrão 1400). No OpenRouter soma-se a folga do raciocínio. */
   AI_MAX_TOKENS?: string;
   /** Código de acesso opcional. Se definido, o front precisa enviar o mesmo valor. */
   BASSLAB_ACCESS_TOKEN?: string;
 }
 
 const UPSTREAM_PROVIDERS: AIProviderId[] = ['openrouter', 'gemini', 'openai', 'anthropic', 'minimax'];
-const DEFAULT_SERVER_MODEL = 'google/gemini-2.5-flash';
 const MAX_MESSAGES = 40;
 const MAX_TOTAL_CHARS = 60_000;
 const MAX_SYSTEM_CHARS = 20_000;
@@ -51,7 +51,7 @@ function resolveUpstream(env: AIProxyEnv): { provider: AIProviderId; model: stri
   const provider = (env.AI_PROVIDER?.trim().toLowerCase() || 'openrouter') as AIProviderId;
   if (!UPSTREAM_PROVIDERS.includes(provider)) return null;
   if (!env.AI_API_KEY?.trim()) return null;
-  return { provider, model: env.AI_MODEL?.trim() || DEFAULT_SERVER_MODEL };
+  return { provider, model: env.AI_MODEL?.trim() || OPENROUTER_DEFAULT_MODEL };
 }
 
 /** Comparação em tempo constante para não vazar o token por tempo de resposta. */
