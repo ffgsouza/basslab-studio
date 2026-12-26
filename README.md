@@ -21,6 +21,7 @@ https://ffgsouza.github.io/basslab-studio/
   - **Eco:** o app toca uma frase, você repete, e ela ganha uma nota a cada acerto.
   - **Voo do pitch:** a altura da nota pilota a nave por túneis de notas longas, slides e bends, com nível para fretless.
 - **Academia (20 Lições):** currículo progressivo do Iniciante ao Avançado (incluindo Bossa Nova, Samba, Baião, Walking Bass, Menor Melódica/Alterada e compassos ímpares).
+- **Falar com o professor:** o microfone ao lado do campo de texto grava até 2 minutos, transforma a fala em texto pelo provedor de IA configurado (OpenRouter, Gemini, OpenAI ou servidor) e envia ao professor. Detalhes em `docs/mensagem-falada.md`.
 - **Professor e perfil:** em *Ajustes > Professor e perfil* você dá nome ao professor e conta sua história. Ele usa esses dados nas respostas e anota no perfil o que você contar na conversa. Fica salvo no aparelho e entra no Exportar/Importar da Academia.
 
 ## Desenvolvimento Local

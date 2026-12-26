@@ -42,6 +42,7 @@ import {
   splitLoopRange,
   START_DELAY_SEC,
 } from '../audio/transport';
+import { usePauseForVoice } from '../audio/voiceFocus';
 import { getScaleById, mapScaleToFretboard, SCALES_AND_ARPEGGIOS } from '../music/scales';
 import { midiToNoteName, midiToPtNoteName, PITCH_CLASS_LABELS } from '../music/tuning';
 import { countBars, loopLengthBeats, sliceSongToBars } from '../music/practice';
@@ -765,6 +766,11 @@ export const SimulatorView: React.FC<SimulatorViewProps> = ({
     }
     setIsPlaying((p) => !p);
   }, [mode, finished]);
+
+  usePauseForVoice(() => {
+    setIsPlaying(false);
+    setFreeJamPlaying(false);
+  });
 
   // Spacebar toggles play/pause in Simulator
   useEffect(() => {

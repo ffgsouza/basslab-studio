@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bassSynth } from '../audio/bassSynth';
 import { SCHEDULE_AHEAD_SEC, START_DELAY_SEC } from '../audio/transport';
+import { usePauseForVoice } from '../audio/voiceFocus';
 import { Take } from './take';
 
 export type TakeMix = 'both' | 'mine' | 'reference';
@@ -110,6 +111,8 @@ export function useTakePlayer(take: Take, onPosition: (sec: number) => void) {
     setMixState(m);
     playbackRef.current?.setMix(m);
   }, []);
+
+  usePauseForVoice(stop);
 
   // Trocar de gravação ou sair da tela interrompe o som
   useEffect(() => stop, [take, stop]);

@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Heart, Mic, MicOff, Pause, Play, RotateCcw, Trophy } from 'lucide-react';
 import { AudioInputState, audioInputManager } from '../../audio/pitchDetector';
+import { usePauseForVoice } from '../../audio/voiceFocus';
 import { SongHighScore } from '../../curriculum/progressStore';
 import { BassTuning } from '../../music/types';
 import { loadSplit, saveSplit } from '../../layout/splitSizes';
 import { useElementSize } from '../../layout/useElementSize';
 import { HelpButton } from '../HelpButton';
+import { DragHandle } from '../layout/DragHandle';
 import { SplitHandle } from '../layout/SplitHandle';
 import { STAGE_DANGER } from '../stage';
 
@@ -113,6 +115,10 @@ export const GameShell: React.FC<GameShellProps> = ({
       </p>
     </>
   );
+
+  usePauseForVoice(() => {
+    if (phase === 'playing') onTogglePause();
+  });
 
   const handleMain = active ? onTogglePause : onStart;
   const mainRef = useRef(handleMain);
@@ -271,14 +277,19 @@ export const GameShell: React.FC<GameShellProps> = ({
           )}
 
           {(phase === 'ready' || phase === 'over') && (
-            <div className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-black/70 p-3">
-              <div className="desk-card m-auto w-full max-w-lg p-5 text-center">
+            <div
+              data-popup-area=""
+              className="absolute inset-0 z-20 flex items-center justify-center overflow-y-auto bg-black/70 p-3"
+            >
+              <div key={phase} data-popup="" className="desk-card m-auto w-full max-w-lg px-5 pb-5 text-center">
                 {phase === 'ready' ? (
                   <>
-                    <h3 className="text-lg font-bold">{name}</h3>
-                    <p className="desk-muted mt-1 text-xs">
-                      <strong style={{ color: 'var(--text)' }}>{level.label}:</strong> {level.description}
-                    </p>
+                    <DragHandle className="-mx-5 px-5 pt-5">
+                      <h3 className="text-lg font-bold">{name}</h3>
+                      <p className="desk-muted mt-1 text-xs">
+                        <strong style={{ color: 'var(--text)' }}>{level.label}:</strong> {level.description}
+                      </p>
+                    </DragHandle>
                     <div className="my-4 flex justify-center">
                       <HelpButton title={`Como jogar: ${name}`} label="Como jogar">
                         {help}
@@ -288,9 +299,11 @@ export const GameShell: React.FC<GameShellProps> = ({
                   </>
                 ) : (
                   <>
-                    <Trophy className="mx-auto mb-1 h-9 w-9" style={{ color: 'var(--accent)' }} />
-                    <h3 className="text-lg font-bold">{result.title}</h3>
-                    <p className="desk-muted mt-1 text-xs">{result.detail}</p>
+                    <DragHandle className="-mx-5 px-5 pt-5">
+                      <Trophy className="mx-auto mb-1 h-9 w-9" style={{ color: 'var(--accent)' }} />
+                      <h3 className="text-lg font-bold">{result.title}</h3>
+                      <p className="desk-muted mt-1 text-xs">{result.detail}</p>
+                    </DragHandle>
                     <div className="desk-card-muted my-3 grid grid-cols-3 gap-2 p-3 num text-xs">
                       <div>
                         <span className="block desk-dim">Pontos</span>

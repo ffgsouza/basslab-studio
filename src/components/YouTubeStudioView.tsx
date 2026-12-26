@@ -15,6 +15,7 @@ import {
   Tv,
 } from 'lucide-react';
 import { AudioInputState } from '../audio/pitchDetector';
+import { usePauseForVoice } from '../audio/voiceFocus';
 import { generateBasslineFromChords, parseCifraText } from '../music/cifraParser';
 import { getScaleById, mapScaleToFretboard, SCALES_AND_ARPEGGIOS } from '../music/scales';
 import { PITCH_CLASS_LABELS } from '../music/tuning';
@@ -275,6 +276,10 @@ export const YouTubeStudioView: React.FC<YouTubeStudioViewProps> = ({
     if (isPlaying) p.pauseVideo();
     else p.playVideo();
   };
+
+  usePauseForVoice(() => {
+    if (isPlaying) playerRef.current?.pauseVideo();
+  });
 
   const handleSeekRelative = (delta: number) => {
     const p = playerRef.current;

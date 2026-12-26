@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { CircleQuestionMark, X } from 'lucide-react';
+import { DragHandle } from './layout/DragHandle';
 
 interface HelpButtonProps {
   /** Título do popup. */
@@ -16,6 +17,7 @@ interface HelpButtonProps {
 export const HelpButton: React.FC<HelpButtonProps> = ({ title, label, onOpen, className = '', children }) => {
   const [open, setOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const pressedOutsideRef = useRef(false);
   const titleId = useId();
 
   useEffect(() => {
@@ -58,16 +60,21 @@ export const HelpButton: React.FC<HelpButtonProps> = ({ title, label, onOpen, cl
         <dialog
           ref={dialogRef}
           aria-labelledby={titleId}
+          data-popup=""
           className="help-dialog"
           onClose={() => setOpen(false)}
           onKeyDown={(e) => e.stopPropagation()}
+          // O conteúdo cobre a caixa inteira: clique no próprio dialog é no fundo escurecido.
+          // Arrastar ou selecionar texto e soltar lá fora não fecha.
+          onPointerDown={(e) => {
+            pressedOutsideRef.current = e.target === e.currentTarget;
+          }}
           onClick={(e) => {
-            // O conteúdo cobre a caixa inteira: clique no próprio dialog é no fundo escurecido
-            if (e.target === e.currentTarget) e.currentTarget.close();
+            if (e.target === e.currentTarget && pressedOutsideRef.current) e.currentTarget.close();
           }}
         >
           <div className="flex max-h-[inherit] flex-col">
-            <div className="flex items-center justify-between gap-3 py-3 pl-5 pr-3">
+            <DragHandle className="flex shrink-0 items-center justify-between gap-3 py-3 pl-5 pr-3">
               <h2 id={titleId} className="text-base font-semibold">
                 {title}
               </h2>
@@ -80,7 +87,7 @@ export const HelpButton: React.FC<HelpButtonProps> = ({ title, label, onOpen, cl
               >
                 <X className="h-4 w-4" />
               </button>
-            </div>
+            </DragHandle>
             <div className="help-body min-h-0 overflow-y-auto px-5 pb-5">{children}</div>
           </div>
         </dialog>

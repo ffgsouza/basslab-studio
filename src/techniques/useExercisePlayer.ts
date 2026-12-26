@@ -12,6 +12,7 @@ import {
   splitLoopRange,
   START_DELAY_SEC,
 } from '../audio/transport';
+import { usePauseForVoice } from '../audio/voiceFocus';
 import { isJudgeable, judgeNote } from './analysis';
 import { BEATS_PER_BAR } from './exercise';
 import { ResolvedExercise } from './types';
@@ -116,6 +117,7 @@ export function useExercisePlayer(
   const callbacksRef = useRef(callbacks);
   callbacksRef.current = callbacks;
   const activeRef = useRef(new Set<PlayingVoice>());
+  usePauseForVoice(() => setIsPlaying(false));
 
   useEffect(() => {
     setIsPlaying(false);
