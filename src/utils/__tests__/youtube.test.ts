@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  describePlayerError,
   extractYouTubeVideoId,
+  findYouTubeVideoIds,
   formatSeconds,
   getYouTubeThumbnailUrl,
 } from '../youtube';
@@ -23,5 +25,27 @@ describe('YouTube utilities', () => {
     expect(formatSeconds(183.9)).toBe('3:03');
     expect(formatSeconds(-5)).toBe('0:00');
     expect(getYouTubeThumbnailUrl('hwZNL7QVJjE')).toBe('https://i.ytimg.com/vi/hwZNL7QVJjE/hqdefault.jpg');
+  });
+
+  it('não confunde uma palavra de 11 letras com um ID', () => {
+    expect(extractYouTubeVideoId('contrabaixo')).toBeNull();
+  });
+
+  it('acha o link no meio do texto que o app do YouTube compartilha', () => {
+    expect(extractYouTubeVideoId('Stand By Me https://youtu.be/hwZNL7QVJjE?si=AbCdEfGhIjK')).toBe('hwZNL7QVJjE');
+  });
+
+  it('acha os vídeos citados numa mensagem, sem repetir', () => {
+    const text =
+      'Veja [esta aula](https://www.youtube.com/watch?v=hwZNL7QVJjE), **https://youtu.be/dQw4w9WgXcQ**. ' +
+      'De novo: youtu.be/hwZNL7QVJjE. Canal: https://www.youtube.com/@canal e https://exemplo.com/watch?v=abc123DEF45';
+    expect(findYouTubeVideoIds(text)).toEqual(['hwZNL7QVJjE', 'dQw4w9WgXcQ']);
+    expect(findYouTubeVideoIds('sem vídeo aqui')).toEqual([]);
+  });
+
+  it('explica o bloqueio de incorporação pelo dono', () => {
+    expect(describePlayerError(101)).toBe(describePlayerError(150));
+    expect(describePlayerError(150)).toContain('dono');
+    expect(describePlayerError(100)).toContain('privado');
   });
 });

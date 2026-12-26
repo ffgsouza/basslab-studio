@@ -8,6 +8,7 @@ import {
   Send,
   Settings2,
   Sparkles,
+  SquarePlay,
   Trash2,
   UserRound,
   Volume2,
@@ -35,6 +36,7 @@ import { SPEECH_DESTINATION } from '../ai/speechToText';
 import { BassTuning, PlayableSong } from '../music/types';
 import { rememberFacts, StudentProfile, teacherDisplayName, toTeacher } from '../profile/studentProfile';
 import { DEFAULT_TEACHER_AVATAR } from '../profile/teacherAvatars';
+import { findYouTubeVideoIds, getYouTubeThumbnailUrl } from '../utils/youtube';
 import { AIConfigPanel } from './AIConfigPanel';
 import { HelpButton } from './HelpButton';
 import { TeacherAvatar, TeacherMood } from './teacher/TeacherAvatar';
@@ -51,6 +53,8 @@ interface AgentSidebarProps {
   onOpenProfile: () => void;
   onRememberFacts: (facts: string[]) => void;
   onLoadExercise: (song: PlayableSong, destination: 'simulator' | 'minigame') => void;
+  /** Toca no player do app um vídeo citado na conversa. */
+  onOpenVideo: (videoId: string) => void;
   onConfigChanged?: (cfg: AIConfigState) => void;
   pendingPrompt?: { id: number; text: string } | null;
 }
@@ -82,6 +86,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
   onOpenProfile,
   onRememberFacts,
   onLoadExercise,
+  onOpenVideo,
   onConfigChanged,
   pendingPrompt,
 }) => {
@@ -484,6 +489,23 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
                   <span>Anotado no seu perfil: {msg.remembered.join('; ')}</span>
                 </button>
               )}
+
+              {findYouTubeVideoIds(msg.content).map((videoId) => (
+                <button
+                  key={videoId}
+                  type="button"
+                  onClick={() => onOpenVideo(videoId)}
+                  className="desk-card desk-hover mt-1.5 flex max-w-[94%] items-center gap-2 p-1.5 pr-3 text-left text-xs font-medium"
+                >
+                  <img
+                    src={getYouTubeThumbnailUrl(videoId)}
+                    alt=""
+                    className="h-9 w-16 shrink-0 rounded object-cover"
+                  />
+                  <SquarePlay className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span>Assistir no app</span>
+                </button>
+              ))}
 
               {msg.exercises && msg.exercises.length > 0 && (
                 <div className="mt-1.5 w-[94%] space-y-1.5">
